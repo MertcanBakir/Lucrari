@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React from 'react';
 import {
   StyleSheet,
   View,
@@ -8,7 +8,6 @@ import {
   ScrollView,
   Platform,
   Image,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
@@ -21,15 +20,13 @@ import { SystemHealthMenuItem } from '@/components/system-health/system-health-m
 import { Colors } from '@/constants/theme';
 import { useAppTheme, ThemeMode } from '@/context/theme-context';
 import { useAuth } from '@/context/auth-context';
-import { generateUUID } from '@/utils/uuid';
-import { createResetIntent } from '@/utils/mutation-intent';
-import { isRetryablePortfolioTransportError } from '@/utils/portfolio-errors';
+import { useAccountReset } from '@/hooks/use-account-reset';
 
 export default function MenuScreen() {
   const router = useRouter();
   const { colorScheme, themeMode, setThemeMode } = useAppTheme();
   const { user, isAuthenticated, isAuthReady, resetAccount } = useAuth();
-  const [isResetting, setIsResetting] = useState<boolean>(false);
+  const { isResetting, requestReset } = useAccountReset(resetAccount);
   const isDark = colorScheme === 'dark';
   const theme = Colors[isDark ? 'dark' : 'light'];
   const appVersion = Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '—';
@@ -44,72 +41,6 @@ export default function MenuScreen() {
       }
     }
     setThemeMode(mode);
-  };
-
-  const executeResetWithIntent = async (clientRequestId: string) => {
-    setIsResetting(true);
-    try {
-      await resetAccount(clientRequestId);
-
-      if (Platform.OS !== 'web') {
-        try {
-          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        } catch {
-          // Fallback
-        }
-      }
-
-      Alert.alert(
-        'Yatırımlar Sıfırlandı',
-        'Tüm yatırım işlemleriniz ve pozisyonlarınız başarıyla sıfırlandı. Mevcut oturumunuz korunarak portföyünüz temizlendi.'
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Hesap sıfırlama işlemi başarısız oldu.';
-      const isRetryable = isRetryablePortfolioTransportError(err);
-
-      if (isRetryable) {
-        Alert.alert('İşlem Başarısız', msg, [
-          { text: 'Vazgeç', style: 'cancel' },
-          {
-            text: 'Tekrar Dene',
-            onPress: () => {
-              executeResetWithIntent(clientRequestId);
-            },
-          },
-        ]);
-      } else {
-        // Non-transport / domain error -> only "Tamam"; fresh intent needed for any new attempt
-        Alert.alert('İşlem Başarısız', msg, [{ text: 'Tamam' }]);
-      }
-    } finally {
-      setIsResetting(false);
-    }
-  };
-
-  const handleResetAccount = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      } catch {
-        // Fallback
-      }
-    }
-
-    Alert.alert(
-      'Hesabı ve Yatırımları Sıfırla',
-      'Mevcut tüm portföy varlıklarınız, açık pozisyonlarınız ve işlem geçmişiniz kalıcı olarak sıfırlanacaktır. Bu işlem geri alınamaz.\n\nDevam etmek istiyor musunuz?',
-      [
-        { text: 'Vazgeç', style: 'cancel' },
-        {
-          text: 'Evet, Sıfırla',
-          style: 'destructive',
-          onPress: () => {
-            const intent = createResetIntent(generateUUID);
-            executeResetWithIntent(intent.clientRequestId);
-          },
-        },
-      ]
-    );
   };
 
   return (
@@ -228,7 +159,7 @@ export default function MenuScreen() {
           <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <TouchableOpacity
               style={styles.menuRow}
-              onPress={handleResetAccount}
+              onPress={requestReset}
               disabled={isResetting}
               activeOpacity={0.7}
             >

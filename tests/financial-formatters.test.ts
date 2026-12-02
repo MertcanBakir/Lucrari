@@ -48,4 +48,32 @@ describe('Financial Formatters & Standards', () => {
     const formatted = formatDateTime(new Date('2026-08-19T12:00:00Z'));
     assert.notEqual(formatted, EMPTY_VALUE_PLACEHOLDER);
   });
+
+  it('reuses formatters for matching options while preserving distinct locale and precision', () => {
+    const numberFormatter = jest.spyOn(Intl, 'NumberFormat');
+    const dateFormatter = jest.spyOn(Intl, 'DateTimeFormat');
+    try {
+      const currencyCount = numberFormatter.mock.calls.length;
+      const firstCurrency = formatCurrency(1234.5, 'EUR', 'de-DE');
+      assert.equal(formatCurrency(1234.5, 'EUR', 'de-DE'), firstCurrency);
+      assert.equal(numberFormatter.mock.calls.length, currencyCount + 1);
+      formatCurrency(1234.5, 'USD', 'de-DE');
+      assert.equal(numberFormatter.mock.calls.length, currencyCount + 2);
+
+      const percentageCount = numberFormatter.mock.calls.length;
+      const firstPercentage = formatPercentage(2.5, false, 3, 'de-DE');
+      assert.equal(formatPercentage(2.5, false, 3, 'de-DE'), firstPercentage);
+      assert.equal(numberFormatter.mock.calls.length, percentageCount + 1);
+      formatPercentage(2.5, false, 2, 'de-DE');
+      assert.equal(numberFormatter.mock.calls.length, percentageCount + 2);
+
+      const dateCount = dateFormatter.mock.calls.length;
+      const firstDate = formatDateTime('2026-08-19T12:00:00Z', 'de-DE');
+      assert.equal(formatDateTime('2026-08-19T12:00:00Z', 'de-DE'), firstDate);
+      assert.equal(dateFormatter.mock.calls.length, dateCount + 1);
+    } finally {
+      numberFormatter.mockRestore();
+      dateFormatter.mockRestore();
+    }
+  });
 });

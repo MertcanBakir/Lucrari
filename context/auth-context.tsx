@@ -8,7 +8,7 @@
  * - Listens to AppState changes to handle token auto-refresh cleanly.
  */
 
-import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import type { Session, User } from '@supabase/supabase-js';
 import {
@@ -162,7 +162,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const contextValue: AuthContextValue = {
+  const contextValue = useMemo<AuthContextValue>(() => ({
     user,
     session,
     userId: user?.id ?? null,
@@ -172,7 +172,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     error,
     retryAuth,
     resetAccount,
-  };
+  }), [user, session, isAuthReady, isLoading, error, retryAuth, resetAccount]);
 
   return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>;
 }

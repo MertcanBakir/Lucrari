@@ -21,7 +21,7 @@ export function ServerManagementCard({ server }: { server: ReturnType<typeof use
   const ready = server.hasSession && !server.error && server.state === 'running' && server.apiReady;
   const statusColor = server.error ? theme.warning : ready ? theme.positive : transitioning ? theme.warning : theme.textSecondary;
   const statusBackground = server.error ? theme.warningBg : ready ? theme.positiveBg : transitioning ? theme.warningBg : theme.backgroundSecondary;
-  const badge = server.error ? 'Kontrol gerekli' : ready ? 'Çevrimiçi' : transitioning ? 'Geçiş sürüyor' : server.state === 'stopped' ? 'Kapalı' : 'Bekleniyor';
+  const badge = server.error ? 'Durum alınamadı' : ready ? 'Çevrimiçi' : transitioning ? 'Geçiş sürüyor' : server.state === 'stopped' ? 'Kapalı' : 'Bekleniyor';
   const stoppingAction = server.state === 'running';
   const actionColor = disabled ? theme.disabledText : stoppingAction ? theme.negative : '#FFFFFF';
 

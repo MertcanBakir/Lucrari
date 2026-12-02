@@ -39,7 +39,6 @@ function RootContent() {
         <Stack.Screen name="notification-portfolio" options={{ headerShown: false }} />
         <Stack.Screen name="portfolio-chart" options={{ headerShown: false }} />
         <Stack.Screen name="portfolio-activity" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
         <Stack.Screen name="system-health" options={{ headerShown: false }} />
         <Stack.Screen name="agent-health" options={{ headerShown: false }} />
         <Stack.Screen name="supabase-health" options={{ headerShown: false }} />

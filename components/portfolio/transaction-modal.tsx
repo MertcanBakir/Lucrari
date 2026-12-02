@@ -2,7 +2,7 @@ import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { showSuccess } from '@/services/feedback/feedback-service';
 /** Original trade layout, using the simplified portfolio model. */
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -32,15 +32,16 @@ import { parseFinancialNumber, calculateTradeTotal } from '@/utils/financial-par
 import { formatPortfolioRpcError } from '@/utils/portfolio-errors';
 import { formatTradePrice } from '@/utils/portfolio-trade';
 import { generateUUID } from '@/utils/uuid';
+import { isValidUUID } from '@/utils/validation';
 import { getOrCreateMutationIntent, type MutationIntent } from '@/utils/mutation-intent';
-import {
-  searchInstrumentsDetailed,
-  type InstrumentWithPrice,
-} from '@/services/portfolio/instrument-service';
-import { MARKET_TABS } from './market-filter-chips';
-import type { ExtendedMarketType, TransactionType, PortfolioPosition } from '@/types/database';
+import { useTransactionSelection } from '@/hooks/use-transaction-selection';
+import { TransactionCategoryFilter } from './transaction-category-filter';
+import { TransactionInstrumentCard } from './transaction-instrument-card';
+import type { TransactionType, PortfolioPosition } from '@/types/database';
 
 export type TxModeType = TransactionType;
+
+const EMPTY_POSITIONS: PortfolioPosition[] = [];
 
 export interface TransactionModalProps {
   visible: boolean;
@@ -60,21 +61,10 @@ export interface TransactionModalProps {
 
 }
 
-interface OwnedInstrumentWithPrice extends InstrumentWithPrice {
-  ownedQuantity: number;
-}
-
-const PAGE_SIZE = 20;
-
-// Validates UUID v4 format
-function isValidUUID(uuid: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(uuid);
-}
-
 export function TransactionModal({
   visible,
   initialType = 'BUY',
-  positions = [],
+  positions = EMPTY_POSITIONS,
   onClose,
   onSubmitTransaction,
 }: TransactionModalProps) {
@@ -83,272 +73,18 @@ export function TransactionModal({
   const isDark = colorScheme === 'dark';
   const theme = Colors[isDark ? 'dark' : 'light'];
 
-  const [txType, setTxType] = useState<TxModeType>(initialType);
-  const [txCategory, setTxCategory] = useState<ExtendedMarketType>('BIST100');
-  const [txSearchQuery, setTxSearchQuery] = useState<string>('');
-  const [selectedInstrument, setSelectedInstrument] = useState<InstrumentWithPrice | null>(null);
-  const [catalogInstruments, setCatalogInstruments] = useState<InstrumentWithPrice[]>([]);
-  const [catalogOffset, setCatalogOffset] = useState<number>(0);
-  const [hasMoreCatalog, setHasMoreCatalog] = useState<boolean>(true);
-  const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(false);
-  const [isLoadingMoreCatalog, setIsLoadingMoreCatalog] = useState<boolean>(false);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
-
-  const [quantityInput, setQuantityInput] = useState<string>('100');
-  const [priceInput, setPriceInput] = useState<string>('');
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-
-  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const searchRequestIdRef = useRef<number>(0);
-
-  // Intent tracking for network retry idempotency
+  // Intent tracking for network retry idempotency.
   const intentRef = useRef<MutationIntent | null>(null);
   const submissionPendingRef = useRef(false);
-
-  // Map owned positions to InstrumentWithPrice format
-  const ownedInstruments: OwnedInstrumentWithPrice[] = useMemo(() => {
-    if (!positions || positions.length === 0) return [];
-    return positions
-      .filter((p) => Number(p.quantity) > 0)
-      .map((p) => ({
-        id: p.instrument_id,
-        market: p.market,
-        symbol: p.symbol,
-        companyName: p.company_name || p.symbol,
-        assetType:
-          p.market === 'CRYPTO'
-            ? 'crypto'
-            : p.market === 'TEFAS'
-              ? 'fund'
-              : p.market === 'FX'
-                ? 'fx'
-                : 'stock',
-        currency: p.currency,
-        price: p.latest_price != null ? Number(p.latest_price) : null,
-        hasPrice: p.latest_price != null && Number(p.latest_price) > 0,
-        priceAt: p.price_at,
-        changePercent: p.change_percent != null ? Number(p.change_percent) : null,
-        changeAmount: p.change_amount != null ? Number(p.change_amount) : null,
-        isStale: Boolean(p.price_is_stale),
-        staleReason: p.price_is_stale ? 'STALE_DATA' : null,
-        ownedQuantity: Number(p.quantity),
-      }));
-  }, [positions]);
-
-  // Filtered owned positions for SELL mode based on category & query
-  const filteredOwnedInstruments = useMemo(() => {
-    if (txType !== 'SELL') return [];
-    let items = ownedInstruments;
-    if (txCategory !== 'ALL') {
-      items = items.filter((inst) => inst.market === txCategory);
-    }
-    if (txSearchQuery.trim()) {
-      const q = txSearchQuery.trim().toUpperCase();
-      items = items.filter(
-        (inst) =>
-          inst.symbol.toUpperCase().includes(q) ||
-          inst.companyName.toUpperCase().includes(q)
-      );
-    }
-    return items;
-  }, [txType, ownedInstruments, txCategory, txSearchQuery]);
-
-  // Matching owned position for the currently selected instrument
-  const matchingOwnedPosition = useMemo(() => {
-    if (txType !== 'SELL' || !selectedInstrument) return null;
-    return ownedInstruments.find((o) => o.id === selectedInstrument.id) || null;
-  }, [txType, selectedInstrument, ownedInstruments]);
-
-  const maxOwnedQuantity = matchingOwnedPosition ? matchingOwnedPosition.ownedQuantity : 0;
-
-  // Initialize defaults on open
-  useEffect(() => {
-    if (visible) {
-      setTxType(initialType);
-      intentRef.current = null;
-      setTxSearchQuery('');
-
-      if (initialType === 'SELL') {
-        if (ownedInstruments.length > 0) {
-          const first = ownedInstruments[0];
-          setSelectedInstrument(first);
-          setPriceInput(first.hasPrice && first.price !== null ? formatTradePrice(first.price, first.market) : '');
-          setQuantityInput(String(first.ownedQuantity));
-        } else {
-          setSelectedInstrument(null);
-          setPriceInput('');
-          setQuantityInput('0');
-        }
-      } else if (initialType === 'BUY') {
-        setQuantityInput('100');
-      }
-    }
-  }, [visible, initialType, ownedInstruments]);
-
-  // Load catalog instruments for the active category / search query with out-of-order race prevention
-  const loadCatalog = useCallback(async (category: ExtendedMarketType, query: string) => {
-    const currentRequestId = ++searchRequestIdRef.current;
-    setIsLoadingCatalog(true);
-    setCatalogError(null);
-
-    try {
-      const result = await searchInstrumentsDetailed(
-        query,
-        category === 'ALL' ? undefined : category,
-        PAGE_SIZE,
-        0
-      );
-
-      if (currentRequestId !== searchRequestIdRef.current) return;
-
-      if (result.error) {
-        setCatalogError(result.error);
-        setCatalogInstruments([]);
-        setSelectedInstrument(null);
-        setHasMoreCatalog(false);
-        return;
-      }
-
-      setCatalogInstruments(result.items);
-      setCatalogOffset(result.items.length);
-      setHasMoreCatalog(result.hasMore);
-
-      if (result.items.length > 0) {
-        setSelectedInstrument((prev) => {
-          if (prev && result.items.some((r) => r.id === prev.id)) return prev;
-          const first = result.items[0];
-          setPriceInput(first.hasPrice && first.price !== null ? formatTradePrice(first.price, first.market) : '');
-          return first;
-        });
-      } else {
-        // Zero search results: clear previously selected instrument
-        setSelectedInstrument(null);
-        setPriceInput('');
-      }
-    } catch {
-      if (currentRequestId === searchRequestIdRef.current) {
-        setCatalogError('Piyasa verileri yüklenirken bir sorun oluştu.');
-        setCatalogInstruments([]);
-        setSelectedInstrument(null);
-        setHasMoreCatalog(false);
-      }
-    } finally {
-      if (currentRequestId === searchRequestIdRef.current) {
-        setIsLoadingCatalog(false);
-      }
-    }
-  }, []);
-
-  // Trigger search when category or query changes (BUY mode only)
-  useEffect(() => {
-    if (!visible) return;
-    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
-
-    if (txType === 'BUY') {
-      searchDebounceRef.current = setTimeout(() => {
-        loadCatalog(txCategory, txSearchQuery);
-      }, 250);
-    }
-
-    return () => {
-      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
-    };
-  }, [visible, txType, txCategory, txSearchQuery, loadCatalog]);
-
-  const handleLoadMoreCatalog = async () => {
-    if (isLoadingMoreCatalog || !hasMoreCatalog || txSearchQuery.trim() || txType === 'SELL') return;
-
-    setIsLoadingMoreCatalog(true);
-    try {
-      const result = await searchInstrumentsDetailed(
-        txSearchQuery,
-        txCategory === 'ALL' ? undefined : txCategory,
-        PAGE_SIZE,
-        catalogOffset
-      );
-      setCatalogInstruments((prev) => [...prev, ...result.items]);
-      setCatalogOffset((prev) => prev + result.items.length);
-      setHasMoreCatalog(result.hasMore);
-    } catch {
-      // Ignore pagination errors
-    } finally {
-      setIsLoadingMoreCatalog(false);
-    }
-  };
-
-  const handleSelectTxType = (type: TxModeType) => {
-    if (Platform.OS !== 'web') {
-      try {
-        Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
-    setTxType(type);
-    intentRef.current = null;
-    setTxSearchQuery('');
-
-    if (type === 'SELL') {
-      if (ownedInstruments.length > 0) {
-        const first = ownedInstruments[0];
-        setSelectedInstrument(first);
-        setPriceInput(first.hasPrice && first.price !== null ? formatTradePrice(first.price, first.market) : '');
-        setQuantityInput(String(first.ownedQuantity));
-      } else {
-        setSelectedInstrument(null);
-        setPriceInput('');
-        setQuantityInput('0');
-      }
-    } else if (type === 'BUY') {
-      setQuantityInput('100');
-      loadCatalog(txCategory, '');
-    }
-  };
-
-  const handleSelectCategory = (cat: ExtendedMarketType) => {
-    if (Platform.OS !== 'web') {
-      try {
-        Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
-    setTxCategory(cat);
-  };
-
-  const handleSelectInstrument = (inst: InstrumentWithPrice) => {
-    if (Platform.OS !== 'web') {
-      try {
-        Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
-    setSelectedInstrument(inst);
-    setPriceInput(inst.hasPrice && inst.price !== null ? formatTradePrice(inst.price, inst.market) : '');
-    
-    if (txType === 'SELL') {
-      const owned = ownedInstruments.find((o) => o.id === inst.id);
-      setQuantityInput(owned ? String(owned.ownedQuantity) : '0');
-    } else {
-      setQuantityInput('100');
-    }
-    intentRef.current = null;
-  };
-
-  const handleQuickPercentage = (pct: number) => {
-    if (Platform.OS !== 'web') {
-      try {
-        Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
-    if (maxOwnedQuantity <= 0) return;
-    const computedQty = pct === 100 ? maxOwnedQuantity : Number(((maxOwnedQuantity * pct) / 100).toFixed(12));
-    setQuantityInput(String(computedQty));
-    intentRef.current = null;
-  };
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const {
+    txType, txCategory, txSearchQuery, setTxSearchQuery,
+    selectedInstrument, catalogInstruments, isLoadingCatalog,
+    isLoadingMoreCatalog, catalogError, quantityInput, setQuantityInput,
+    priceInput, setPriceInput, ownedInstruments, filteredOwnedInstruments,
+    maxOwnedQuantity, loadCatalog, handleLoadMoreCatalog, handleSelectTxType,
+    handleSelectCategory, handleSelectInstrument, handleQuickPercentage,
+  } = useTransactionSelection({ visible, initialType, positions, intentRef });
 
   const tradeCalc = calculateTradeTotal(quantityInput, priceInput);
   // Position sufficiency validation for SELL
@@ -417,7 +153,7 @@ export function TransactionModal({
         onClose();
       } catch (err) {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert('İşlem Başarısız', formatPortfolioRpcError(err));
+        Alert.alert('İşlem Başarısız', formatPortfolioRpcError(err));
       } finally {
         submissionPendingRef.current = false;
         setIsSubmitting(false);
@@ -546,43 +282,12 @@ export function TransactionModal({
                   </Text>
 
                   {/* Category Filter Pills (if multiple markets present) */}
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.categoryPillsScroll}
-                  >
-                    {MARKET_TABS.map((tab) => {
-                      const isSelected = txCategory === tab.id;
-                      return (
-                        <TouchableOpacity
-                          key={tab.id}
-                          style={[
-                            styles.categoryPill,
-                            isSelected && { backgroundColor: theme.tint, borderColor: theme.tint },
-                            !isSelected && {
-                              backgroundColor: theme.surfaceElevated,
-                              borderColor: theme.borderSubtle,
-                            },
-                          ]}
-                          onPress={() => handleSelectCategory(tab.id)}
-                          activeOpacity={0.7}
-                        >
-                          <Text
-                            style={[
-                              styles.categoryPillText,
-                              {
-                                color: isSelected
-                                  ? isDark ? '#171416' : '#FFFFFF'
-                                  : theme.textSecondary,
-                              },
-                            ]}
-                          >
-                            {tab.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
+                  <TransactionCategoryFilter
+                    category={txCategory}
+                    onSelect={handleSelectCategory}
+                    theme={theme}
+                    isDark={isDark}
+                  />
 
                   {/* Search Input for filtering owned positions */}
                   <View
@@ -620,51 +325,15 @@ export function TransactionModal({
                       keyExtractor={(inst) => inst.id}
                       showsHorizontalScrollIndicator={false}
                       contentContainerStyle={styles.catalogCardsScroll}
-                      renderItem={({ item: inst }) => {
-                        const isChosen = selectedInstrument?.id === inst.id;
-                        return (
-                          <TouchableOpacity
-                            key={inst.id}
-                            style={[
-                              styles.catalogCard,
-                              {
-                                backgroundColor: isChosen ? theme.tintMuted : theme.surfaceElevated,
-                                borderColor: isChosen ? theme.tint : theme.borderSubtle,
-                              },
-                            ]}
-                            onPress={() => handleSelectInstrument(inst)}
-                            activeOpacity={0.7}
-                          >
-                            <View style={styles.catalogCardTop}>
-                              <Text style={[styles.catalogCardSymbol, { color: theme.text }]}>
-                                {inst.symbol}
-                              </Text>
-                              <Text style={[styles.catalogCardMarket, { color: theme.tint }]}>
-                                {inst.market}
-                              </Text>
-                            </View>
-                            <Text
-                              style={[styles.catalogCardName, { color: theme.textSecondary }]}
-                              numberOfLines={1}
-                            >
-                              {inst.companyName}
-                            </Text>
-
-                            {/* Owned Quantity Badge */}
-                            <View style={[styles.ownedQtyBadge, { backgroundColor: theme.surfaceHighlight }]}>
-                              <Text style={[styles.ownedQtyBadgeText, { color: theme.tint }]}>
-                                Mevcut: {inst.ownedQuantity} Adet
-                              </Text>
-                            </View>
-
-                            <Text style={[styles.catalogCardPrice, { color: theme.text }]}>
-                              {inst.hasPrice && inst.price !== null
-                                ? formatCurrency(inst.price, inst.currency)
-                                : '—'}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      }}
+                      renderItem={({ item: inst }) => (
+                        <TransactionInstrumentCard
+                          instrument={inst}
+                          isChosen={selectedInstrument?.id === inst.id}
+                          onPress={() => handleSelectInstrument(inst)}
+                          theme={theme}
+                          ownedQuantity={inst.ownedQuantity}
+                        />
+                      )}
                     />
                   )}
                 </View>
@@ -674,43 +343,12 @@ export function TransactionModal({
               {txType === 'BUY' && (
                 <View style={styles.instrumentSearchSection}>
                   {/* Category Pills */}
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.categoryPillsScroll}
-                  >
-                    {MARKET_TABS.map((tab) => {
-                      const isSelected = txCategory === tab.id;
-                      return (
-                        <TouchableOpacity
-                          key={tab.id}
-                          style={[
-                            styles.categoryPill,
-                            isSelected && { backgroundColor: theme.tint, borderColor: theme.tint },
-                            !isSelected && {
-                              backgroundColor: theme.surfaceElevated,
-                              borderColor: theme.borderSubtle,
-                            },
-                          ]}
-                          onPress={() => handleSelectCategory(tab.id)}
-                          activeOpacity={0.7}
-                        >
-                          <Text
-                            style={[
-                              styles.categoryPillText,
-                              {
-                                color: isSelected
-                                  ? isDark ? '#171416' : '#FFFFFF'
-                                  : theme.textSecondary,
-                              },
-                            ]}
-                          >
-                            {tab.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
+                  <TransactionCategoryFilter
+                    category={txCategory}
+                    onSelect={handleSelectCategory}
+                    theme={theme}
+                    isDark={isDark}
+                  />
 
                   {/* Search Input */}
                   <View
@@ -777,48 +415,14 @@ export function TransactionModal({
                           </View>
                         ) : null
                       }
-                      renderItem={({ item: inst }) => {
-                        const isChosen = selectedInstrument?.id === inst.id;
-                        return (
-                          <TouchableOpacity
-                            key={inst.id}
-                            style={[
-                              styles.catalogCard,
-                              {
-                                backgroundColor: isChosen ? theme.tintMuted : theme.surfaceElevated,
-                                borderColor: isChosen ? theme.tint : theme.borderSubtle,
-                              },
-                            ]}
-                            onPress={() => handleSelectInstrument(inst)}
-                            activeOpacity={0.7}
-                          >
-                            <View style={styles.catalogCardTop}>
-                              <Text style={[styles.catalogCardSymbol, { color: theme.text }]}>
-                                {inst.symbol}
-                              </Text>
-                              <Text style={[styles.catalogCardMarket, { color: theme.tint }]}>
-                                {inst.market}
-                              </Text>
-                            </View>
-                            <Text
-                              style={[styles.catalogCardName, { color: theme.textSecondary }]}
-                              numberOfLines={1}
-                            >
-                              {inst.companyName}
-                            </Text>
-                            <Text style={[styles.catalogCardPrice, { color: theme.text }]}>
-                              {inst.hasPrice && inst.price !== null
-                                ? formatCurrency(inst.price, inst.currency)
-                                : '—'}
-                            </Text>
-                            {inst.isStale && (
-                              <Text style={[styles.catalogStaleHint, { color: theme.warning }]}>
-                                Eski Fiyat
-                              </Text>
-                            )}
-                          </TouchableOpacity>
-                        );
-                      }}
+                      renderItem={({ item: inst }) => (
+                        <TransactionInstrumentCard
+                          instrument={inst}
+                          isChosen={selectedInstrument?.id === inst.id}
+                          onPress={() => handleSelectInstrument(inst)}
+                          theme={theme}
+                        />
+                      )}
                     />
                   )}
                 </View>
@@ -1053,20 +657,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 8,
   },
-  categoryPillsScroll: {
-    gap: 8,
-    paddingBottom: 10,
-  },
-  categoryPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  categoryPillText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
   searchInputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1108,51 +698,6 @@ const styles = StyleSheet.create({
   catalogCardsScroll: {
     gap: 8,
     paddingVertical: 4,
-  },
-  catalogCard: {
-    width: 132,
-    padding: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 3,
-  },
-  catalogCardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  catalogCardSymbol: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  catalogCardMarket: {
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  catalogCardName: {
-    fontSize: 10,
-    fontWeight: '500',
-  },
-  ownedQtyBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    alignSelf: 'flex-start',
-    marginTop: 2,
-  },
-  ownedQtyBadgeText: {
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  catalogCardPrice: {
-    fontSize: 12,
-    fontWeight: '800',
-    marginTop: 2,
-  },
-  catalogStaleHint: {
-    fontSize: 9,
-    fontWeight: '700',
-    marginTop: 1,
   },
   catalogLoadingMoreWrapper: {
     justifyContent: 'center',

@@ -7,12 +7,9 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Platform,
-  Alert,
   ActivityIndicator,
   Image,
 } from 'react-native';
-import { haptics as Haptics } from '@/services/feedback/haptics';
 import ParallaxScrollView from '@/components/parallax-scroll-view';
 import { MonthlyCalendar } from '@/components/calendar/monthly-calendar';
 import { DayEventsList } from '@/components/calendar/day-events-list';
@@ -22,18 +19,14 @@ import { useNotificationPreferences } from '@/hooks/use-notification-preferences
 import { useMonthlyCalendar } from '@/hooks/use-monthly-calendar';
 import { usePortfolioCalendarOwnership } from '@/hooks/use-portfolio-calendar-ownership';
 import { useWatchlistMembership } from '@/hooks/use-watchlist-membership';
+import { useCalendarExport } from '@/hooks/use-calendar-export';
 import { useAppTheme } from '@/context/theme-context';
 import { Colors } from '@/constants/theme';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import {
-  isAppleCalendarSupported,
-  exportEventsToAppleCalendar,
-  openAppleCalendar,
-} from '@/services/calendar/apple-calendar-service';
+import { isAppleCalendarSupported } from '@/services/calendar/apple-calendar-service';
 import { formatDateKey } from '@/utils/calendar-utils';
 import {
   buildFilteredCalendarData,
-  reconcileExportSelection,
   resolveCalendarViewState,
   type CalendarFilter,
   type CalendarEventViewModel,
@@ -62,11 +55,6 @@ export default function HomeScreen() {
     setViewMonth(date.getMonth());
     setActiveFilter(params.filter === 'portfolio' ? 'portfolio' : params.filter === 'watchlist' ? 'watchlist' : params.filter === 'economic' ? 'economic' : 'earnings');
   }, [params.date, params.filter, params.notification, params.event, params.instrument, params.economicEvent]);
-
-  // Apple Calendar Selection Mode state (iOS only)
-  const [isExportMode, setIsExportMode] = useState<boolean>(false);
-  const [selectedExportDates, setSelectedExportDates] = useState<Set<string>>(new Set());
-  const [isExporting, setIsExporting] = useState<boolean>(false);
 
   const isEconomicNotification = Boolean(params.notification && params.filter === 'economic' && isNotificationDate(params.date));
   const notificationPreferences = useNotificationPreferences(isEconomicNotification);
@@ -114,18 +102,12 @@ export default function HomeScreen() {
     return buildFilteredCalendarData(rawEventsByDate, activeFilter, ownedPositions, watchedInstrumentIds);
   }, [rawEventsByDate, activeFilter, ownedPositions, watchedInstrumentIds]);
 
-  // Reconcile export selection automatically whenever filteredDayIndicators changes
-  useEffect(() => {
-    setSelectedExportDates((prev) => {
-      const next = reconcileExportSelection(prev, filteredDayIndicators);
-      if (next.size === prev.size && Array.from(next).every((k) => prev.has(k))) {
-        return prev;
-      }
-      return next;
-    });
-  }, [filteredDayIndicators]);
-
   const selectedDayDateKey = useMemo(() => formatDateKey(selectedDate), [selectedDate]);
+  const {
+    isExportMode, selectedExportDates, isExporting, allEventDateKeysInMonth, eventsToExport,
+    clearSelection, toggleDayForExport, selectAllMonth, clearExportSelection,
+    toggleExportMode, executeExport,
+  } = useCalendarExport({ dayIndicators: filteredDayIndicators, eventsByDate: filteredEventsByDate }, selectedDayDateKey, selectedDate);
   const selectedDayEvents: CalendarEventViewModel[] = useMemo(() => {
     const events = filteredEventsByDate[selectedDayDateKey] || [];
     if (isEconomicNotification && !notificationPreferences.preferences) return [];
@@ -185,142 +167,13 @@ export default function HomeScreen() {
     setViewMonth(newMonth);
     // Clear selection when month changes
     if (isExportMode) {
-      setSelectedExportDates(new Set());
+      clearSelection();
     }
   };
 
   const handleSelectDate = (date: Date) => {
     setFocusedEvent(null);
     setSelectedDate(date);
-  };
-
-  // Toggle single day in export mode
-  const handleToggleDayForExport = (dateKey: string) => {
-    setSelectedExportDates((prev) => {
-      const next = new Set(prev);
-      if (next.has(dateKey)) {
-        next.delete(dateKey);
-      } else {
-        next.add(dateKey);
-      }
-      return next;
-    });
-  };
-
-  // All date keys in current month that have at least 1 visible filtered event
-  const allEventDateKeysInMonth = useMemo(() => {
-    return Object.keys(filteredDayIndicators).filter(
-      (key) => (filteredDayIndicators[key]?.count ?? 0) > 0
-    );
-  }, [filteredDayIndicators]);
-
-  // Select all days in current month with events
-  const handleSelectAllMonth = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      } catch {
-        // Fallback
-      }
-    }
-    setSelectedExportDates(new Set(allEventDateKeysInMonth));
-  };
-
-  // Clear export selection
-  const handleClearExportSelection = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
-    setSelectedExportDates(new Set());
-  };
-
-  // Toggle export mode
-  const handleToggleExportMode = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      } catch {
-        // Fallback
-      }
-    }
-    if (isExportMode) {
-      setIsExportMode(false);
-      setSelectedExportDates(new Set());
-    } else {
-      setIsExportMode(true);
-      // Auto-select selected date if it has events
-      const indicator = filteredDayIndicators[selectedDayDateKey];
-      if (indicator && indicator.count > 0) {
-        setSelectedExportDates(new Set([selectedDayDateKey]));
-      } else {
-        setSelectedExportDates(new Set());
-      }
-    }
-  };
-
-  // Collect all events to export
-  const eventsToExport: CalendarEventViewModel[] = useMemo(() => {
-    const list: CalendarEventViewModel[] = [];
-    for (const dateKey of selectedExportDates) {
-      const dayEvents = filteredEventsByDate[dateKey] || [];
-      list.push(...dayEvents);
-    }
-    return list;
-  }, [selectedExportDates, filteredEventsByDate]);
-
-  // Execute export to Apple Calendar
-  const handleExecuteExport = async () => {
-    if (eventsToExport.length === 0) {
-      Alert.alert('Olay Seçilmedi', 'Lütfen takvime aktarmak istediğiniz günleri seçin.');
-      return;
-    }
-
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      } catch {
-        // Fallback
-      }
-    }
-
-    setIsExporting(true);
-    const result = await exportEventsToAppleCalendar(eventsToExport);
-    setIsExporting(false);
-
-    if (result.success) {
-      if (Platform.OS !== 'web') {
-        try {
-          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        } catch {
-          // Fallback
-        }
-      }
-
-      Alert.alert(
-        'Apple Takvime Eklendi! ',
-        `${result.addedCount} finansal olay mevcut Apple Takviminize aktarıldı.`,
-        [
-          {
-            text: 'Apple Takvimi Aç',
-            onPress: () => openAppleCalendar(selectedDate),
-          },
-          {
-            text: 'Tamam',
-            style: 'default',
-            onPress: () => {
-              setIsExportMode(false);
-              setSelectedExportDates(new Set());
-            },
-          },
-        ]
-      );
-    } else {
-      Alert.alert('Aktarım Tamamlanamadı', result.error || 'Takvim izinleri kontrol edilemedi.');
-    }
   };
 
   const handleRefreshStale = () => {
@@ -373,7 +226,7 @@ export default function HomeScreen() {
                   styles.appleExportTriggerButton,
                   { backgroundColor: theme.surface, borderColor: theme.border },
                 ]}
-                onPress={handleToggleExportMode}
+                onPress={toggleExportMode}
                 activeOpacity={0.7}
               >
                 <View style={styles.appleButtonLeft}>
@@ -409,7 +262,7 @@ export default function HomeScreen() {
                     </View>
                     <TouchableOpacity
                       style={[styles.closeExportButton, { backgroundColor: theme.surface }]}
-                      onPress={handleToggleExportMode}
+                      onPress={toggleExportMode}
                       activeOpacity={0.7}
                       accessibilityRole="button"
                       accessibilityLabel="Aktarım modunu kapat"
@@ -429,7 +282,7 @@ export default function HomeScreen() {
                         styles.selectPillButton,
                         { backgroundColor: theme.surface, borderColor: theme.borderSubtle },
                       ]}
-                      onPress={handleSelectAllMonth}
+                      onPress={selectAllMonth}
                       activeOpacity={0.7}
                     >
                       <IconSymbol size={13} name="checkmark.circle.fill" color={theme.tint} />
@@ -444,7 +297,7 @@ export default function HomeScreen() {
                           styles.selectPillButton,
                           { backgroundColor: theme.surface, borderColor: theme.borderSubtle },
                         ]}
-                        onPress={handleClearExportSelection}
+                        onPress={clearExportSelection}
                         activeOpacity={0.7}
                       >
                         <IconSymbol size={13} name="xmark.circle.fill" color={theme.textMuted} />
@@ -479,7 +332,7 @@ export default function HomeScreen() {
                         ? { backgroundColor: theme.disabledBg, borderColor: theme.borderSubtle }
                         : { backgroundColor: theme.tint, borderColor: theme.tintPressed },
                     ]}
-                    onPress={handleExecuteExport}
+                    onPress={executeExport}
                     disabled={eventsToExport.length === 0 || isExporting}
                     activeOpacity={0.8}
                   >
@@ -596,7 +449,7 @@ export default function HomeScreen() {
           isLoading={viewStateResolution.showCalendarSpinner}
           isSelectionMode={isExportMode}
           selectedDaysForExport={selectedExportDates}
-          onToggleDayForExport={handleToggleDayForExport}
+          onToggleDayForExport={toggleDayForExport}
         />
 
         {/* Selected Day Agenda & Event Details List */}

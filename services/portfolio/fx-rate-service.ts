@@ -52,7 +52,7 @@ export async function fetchUsdTryRate(_options?: { forceRefresh?: boolean }): Pr
     const client = getSupabaseClient();
 
     try {
-      const { data, error } = await (client.from('instruments') as any)
+      const { data, error } = await client.from('instruments')
         .select(`
           id,
           symbol,

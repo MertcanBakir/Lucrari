@@ -12,6 +12,25 @@ import type { SupabaseHealthReport, ServiceCheckItem, HealthStatus } from '@/typ
 import { createScopedLogger } from '@/utils/logger';
 
 const log = createScopedLogger('SupabaseHealth');
+const HEALTH_CHECK_TIMEOUT_MS = 6000;
+
+class HealthCheckTimeoutError extends Error {
+  constructor() {
+    super('İstek zaman aşımına uğradı.');
+    this.name = 'HealthCheckTimeoutError';
+  }
+}
+
+function withTimeout<T>(operation: PromiseLike<T>, onTimeout?: () => void): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      onTimeout?.();
+      reject(new HealthCheckTimeoutError());
+    }, HEALTH_CHECK_TIMEOUT_MS);
+  });
+  return Promise.race([Promise.resolve(operation), timeout]).finally(() => clearTimeout(timeoutId));
+}
 
 // In-memory cache & TTL
 let cachedHealthReport: { report: SupabaseHealthReport; timestamp: number } | null = null;
@@ -156,7 +175,7 @@ export async function checkSupabaseHealth(
       try {
         const startGateway = performance.now();
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 6000);
+        const timeoutId = setTimeout(() => controller.abort(), HEALTH_CHECK_TIMEOUT_MS);
 
         const pingResponse = await fetch(`${url}/auth/v1/health`, {
           method: 'GET',
@@ -217,43 +236,65 @@ export async function checkSupabaseHealth(
       // 3. REST / PostgREST Schema Check
       try {
         const startRest = performance.now();
-        const { data: providersData, error } = await client
-          .from('data_providers')
-          .select('code, name, is_active')
-          .limit(1);
+        const controller = new AbortController();
+        const query = client
+          .from('instruments')
+          .select('id')
+          .limit(1)
+          .abortSignal(controller.signal);
+        const { error } = await withTimeout(query, () => controller.abort());
 
         const restLatency = Math.round(performance.now() - startRest);
         latencies.push(restLatency);
 
+        const errorMessage = error?.message.toLowerCase();
         if (!error) {
-          const firstRow = providersData && providersData.length > 0 ? providersData[0] : null;
-          const recordInfo = firstRow ? ` (${(firstRow as { code: string }).code} doğrulandı)` : '';
           checks.push({
             id: 'rest_db',
             name: 'PostgREST Veritabanı Servisi',
             category: 'rest',
             status: restLatency > 1200 ? 'warn' : 'pass',
             latencyMs: restLatency,
-            message: `PostgREST bağlantısı aktif ve data_providers tablosu sorgulanabilir${recordInfo} (${restLatency} ms).`,
+            message: `PostgREST bağlantısı aktif ve instruments tablosu sorgulanabilir (${restLatency} ms).`,
           });
-        } else if (error.code === '42P01' || error.message.includes('does not exist')) {
+        } else if (error.code === '42P01' || error.code === 'PGRST205') {
           checks.push({
             id: 'rest_db',
             name: 'PostgREST Veritabanı Servisi',
             category: 'rest',
-            status: 'pass',
+            status: 'fail',
             latencyMs: restLatency,
-            message: `PostgREST servisi aktif (${restLatency} ms, data_providers tablosu henüz oluşturulmamış).`,
-            details: { hint: error.message },
+            message: 'PostgREST instruments tablosunu bulamadı.',
+            details: { code: error.code },
           });
-        } else if (error.code === 'PGRST301' || error.message.includes('JWT') || error.message.includes('permission denied')) {
+        } else if (error.code === '42703' || error.code === 'PGRST204' || errorMessage?.includes('does not exist')) {
+          checks.push({
+            id: 'rest_db',
+            name: 'PostgREST Veritabanı Servisi',
+            category: 'rest',
+            status: 'fail',
+            latencyMs: restLatency,
+            message: 'PostgREST instruments sorgusunda şema hatası oluştu.',
+            details: { code: error.code },
+          });
+        } else if (error.code === '42501' || errorMessage?.includes('permission denied')) {
+          checks.push({
+            id: 'rest_db',
+            name: 'PostgREST Veritabanı Servisi',
+            category: 'rest',
+            status: 'fail',
+            latencyMs: restLatency,
+            message: `PostgREST instruments tablosuna erişimi reddetti: ${error.message}`,
+            details: { code: error.code },
+          });
+        } else if (error.code === 'PGRST301' || errorMessage?.includes('jwt')) {
           checks.push({
             id: 'rest_db',
             name: 'PostgREST Veritabanı Servisi',
             category: 'rest',
             status: 'warn',
             latencyMs: restLatency,
-            message: `PostgREST yanıt verdi fakat RLS izin kuralı devrede: ${error.message}`,
+            message: 'PostgREST oturumu doğrulayamadı; oturum yenilenmeli.',
             details: { code: error.code },
           });
         } else {
@@ -276,13 +317,21 @@ export async function checkSupabaseHealth(
           status: 'fail',
           latencyMs: null,
           message: `Veritabanı sorgu hatası: ${errorMsg}`,
+          details: { code: err instanceof HealthCheckTimeoutError ? 'TIMEOUT' : 'QUERY_FAILED' },
+        });
+      }
+      const restCheck = checks[checks.length - 1];
+      if (restCheck.status === 'warn' || restCheck.status === 'fail') {
+        log.warn('supabase.health.rest.unhealthy', {
+          message: 'Supabase PostgREST health check did not pass.',
+          context: { status: restCheck.status, code: restCheck.details?.code ?? null },
         });
       }
 
       // 4. Auth Service Check
       try {
         const startAuth = performance.now();
-        const { data: authData, error: authError } = await client.auth.getSession();
+        const { data: authData, error: authError } = await withTimeout(client.auth.getSession());
         const authLatency = Math.round(performance.now() - startAuth);
         latencies.push(authLatency);
 
@@ -316,6 +365,7 @@ export async function checkSupabaseHealth(
           status: 'fail',
           latencyMs: null,
           message: `Auth servisi kontrol edilemedi: ${errorMsg}`,
+          details: { code: err instanceof HealthCheckTimeoutError ? 'TIMEOUT' : 'SESSION_FAILED' },
         });
       }
 

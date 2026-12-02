@@ -75,6 +75,15 @@ it('delegates portfolio writes with the current ID and refreshes on portfolio mu
   expect(hook.result.current.isStale).toBe(true);
 });
 
+it('publishes the successful fetch timestamp to consumers', async () => {
+  const hook = renderHook(() => usePortfolio());
+  expect(hook.result.current.lastFetchedTimestamp).toBe(0);
+  await waitFor(() => expect(hook.result.current.lastFetchedTimestamp).toBeGreaterThan(0));
+  const fetchedAt = hook.result.current.lastFetchedTimestamp;
+  hook.rerender(undefined);
+  expect(hook.result.current.lastFetchedTimestamp).toBe(fetchedAt);
+});
+
 it('ignores a late response from the previous account', async () => {
   const older = deferred<typeof combined>();
   portfolio.fetchPortfolioDataCombined.mockReturnValueOnce(older.promise)

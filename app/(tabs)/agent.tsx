@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -35,17 +35,18 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
   const [isAccountVisible, setIsAccountVisible] = useState(false);
   const [isCatalogExpanded, setIsCatalogExpanded] = useState(false);
   const analysis = useAnalysis();
+  const { items: connectionItems, error: connectionError, isLoading: connectionsLoading, refresh: refreshConnections } = analysis.connections;
   const needsRegisteredAccount = isGuest && analysis.isAccessDenied;
 
   const isRefreshing = analysis.isHistoryRefreshing || analysis.isProvidersLoading;
-  const apiProviders = analysis.providers?.providers.filter(
+  const apiProviders = useMemo(() => analysis.providers?.providers.filter(
     (provider) => provider.authType === 'api_key' && provider.modelOptions.length > 0
-  ) ?? [];
-  const catalog = [
+  ) ?? [], [analysis.providers]);
+  const catalog = useMemo(() => [
     ...(analysis.modelSelection ? [{ provider: 'ChatGPT', modelOptions: analysis.modelSelection.availableModels }] : []),
     ...apiProviders,
-  ];
-  const modelCount = catalog.reduce((total, provider) => total + provider.modelOptions.length, 0);
+  ], [analysis.modelSelection, apiProviders]);
+  const modelCount = useMemo(() => catalog.reduce((total, provider) => total + provider.modelOptions.length, 0), [catalog]);
   const canCreate =
     analysis.isAuthenticated &&
     (analysis.canRetryStart || (
@@ -54,7 +55,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
         (!analysis.connections.isLoading && !analysis.connections.error &&
           analysis.connections.items.some((item) => apiProviders.some((provider) => provider.provider === item.provider))))
     ));
-  const renderHeader = () => (
+  const renderHeader = useCallback(() => (
     <View style={styles.headerContent}>
       <View>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>Agent</Text>
@@ -106,18 +107,18 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
           accessibilityRole="button"
           onPress={() => {
             setConnectionsOwner(analysis.userId);
-            void analysis.connections.refresh();
+            void refreshConnections();
           }}
           style={[styles.introCard, { backgroundColor: theme.surface, borderColor: theme.borderSubtle }]}
         >
           <View style={styles.introCopy}>
             <Text style={[styles.introTitle, { color: theme.text }]}>API Bağlantıları</Text>
             <Text style={[styles.introText, { color: theme.textSecondary }]}>
-              {analysis.connections.isLoading
+              {connectionsLoading
                 ? 'Bağlantılar yükleniyor…'
-                : analysis.connections.error
+                : connectionError
                   ? 'Bağlantı durumunu görüntüleyin'
-                  : `${analysis.connections.items.length} etkin bağlantı · Ekle ve yönet`}
+                  : `${connectionItems.length} etkin bağlantı · Ekle ve yönet`}
             </Text>
           </View>
           <IconSymbol name="chevron.right" size={18} color={theme.tint} />
@@ -195,7 +196,14 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
         </View>
       </View>
     </View>
-  );
+  ), [
+    theme, canCreate, needsRegisteredAccount, modelCount, isCatalogExpanded, catalog,
+    analysis.userId, analysis.isAuthenticated, analysis.isAccessDenied, analysis.providersError,
+    analysis.refreshProviders, refreshConnections, connectionItems.length,
+    connectionsLoading, connectionError, analysis.isProvidersLoading,
+    analysis.isAuthReady, analysis.retryAuth, analysis.historyError, analysis.history,
+    analysis.refreshDashboard, analysis.historyTotalCount,
+  ]);
 
   const renderEmpty = () => {
     if (analysis.isAccessDenied) return null;

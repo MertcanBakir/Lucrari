@@ -131,6 +131,16 @@ export function HomeWatchlistSection() {
     },
     [toggleWatchlistItem]
   );
+  const handleSwipeOpen = useCallback((instrumentId: string) => {
+    setActionError(null);
+    dispatchSwipeState({ type: 'open', instrumentId });
+  }, []);
+  const handleSwipeClose = useCallback((instrumentId: string) => {
+    dispatchSwipeState({ type: 'close', instrumentId });
+  }, []);
+  const handleDismissOpenRows = useCallback(() => {
+    dispatchSwipeState({ type: 'dismiss' });
+  }, []);
 
   return (
     <View style={styles.wrapper}>
@@ -280,16 +290,9 @@ export function HomeWatchlistSection() {
                 isAnyRowOpen={activeOpenRowId !== null}
                 isPendingMutation={pendingInstrumentIds.has(item.instrumentId)}
                 onRemove={handleRemoveRow}
-                onSwipeOpen={(id) => {
-                  setActionError(null);
-                  dispatchSwipeState({ type: 'open', instrumentId: id });
-                }}
-                onSwipeClose={() => {
-                  dispatchSwipeState({ type: 'close', instrumentId: item.instrumentId });
-                }}
-                onDismissOpenRows={() => {
-                  dispatchSwipeState({ type: 'dismiss' });
-                }}
+                onSwipeOpen={handleSwipeOpen}
+                onSwipeClose={handleSwipeClose}
+                onDismissOpenRows={handleDismissOpenRows}
               />
             ))}
           </LayoutMotionView>

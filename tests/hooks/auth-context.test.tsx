@@ -36,6 +36,14 @@ it('replaces the guest identity on sign-in and clears it on sign-out', async () 
   expect(unsubscribe).toHaveBeenCalledTimes(1);
 });
 
+it('keeps the context value stable on an unrelated provider render', async () => {
+  const hook = renderHook(() => useAuth(), { wrapper });
+  await waitFor(() => expect(hook.result.current.userId).toBe('guest-a'));
+  const previous = hook.result.current;
+  hook.rerender(undefined);
+  expect(hook.result.current).toBe(previous);
+});
+
 it('exposes a bootstrap failure and lets retry recover the original identity', async () => {
   jest.mocked(ensureAnonymousSession).mockResolvedValueOnce({ session: null, user: null, isNewUser: false, error: 'Oturum okunamadı' });
   const hook = renderHook(() => useAuth(), { wrapper });

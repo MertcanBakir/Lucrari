@@ -16,6 +16,7 @@ Lucrari, bireysel yatırımcılar için geliştirilmiş, BIST ve küresel piyasa
 
 - **Teknoloji Standartları**: Vanilla CSS/StyleSheet yaklaşımı (TailwindCSS kullanılmaz), Google Fonts tipografisi, platforma duyarlı haptik geri bildirimler.
 - **Güvenlik ve İzolasyon**: Kullanıcı verileri Supabase RLS politikaları ile korunur. Kimlik doğrulama işlemleri merkezi `AuthContext` üzerinden yönetilir.
+- **Tema Tercihi**: Menüde seçilen sistem/açık/koyu modu cihazda AsyncStorage ile saklanır ve uygulama yeniden açıldığında geri yüklenir. Native açılış ekranı cihazın sistem temasını kullanır.
 - **Sıfır Sahte Veri**: Sahte fiyatlar, sabitlenmiş (hardcoded) mock veriler veya tahmini değerler yerine daima Supabase kaynaklı gerçek finansal veriler kullanılır; eksik veriler güvenli durumlarla (fail-closed) ele alınır.
 - **Test Kapsamı**: Proje genelinde kritik finansal hesaplamalar (ağırlıklı ortalama maliyet, getiri, kur çevrimi, takvim eşleştirmeleri ve izleme listesi mutasyonları) kapsamlı birim ve entegrasyon testleriyle doğrulanır.
 
@@ -255,8 +256,12 @@ log.warn('analysis.request.failed', {
 - `context` alanına ham istek/yanıt, kimlik bilgileri ve kullanıcı metinleri eklenmez. İşlem kimlikleri, durumlar, sayaçlar ve süreler açıkça seçilir. Bilinen hassas alan adları, kullanıcı kimlikleri, e-posta adresleri, Bearer/JWT token'ları, tanınan API anahtarı biçimleri, URL içindeki kimlik bilgileri ve parola/anahtar parametreleri kayıttan önce maskelenir. Temizleme mesajı, context'i ve hata mesajı/stack'ini kapsar. Yeni hassas alanlar veya anahtar biçimleri eklenirken temizleme kuralları ve testleri güncellenmelidir.
 - `false`, `0`, uzun metinler ve iç içe context nesneleri korunur. Döngüsel nesneler güvenli biçimde işaretlenir ve nesne derinliği sınırlandırılır. Konsol çıktısı tek satırdır.
 - Analysis API çağrıları `X-Request-ID` başlığıyla bir istemci istek kimliği gönderir. Yeniden denemeler aynı kimliği korur. Kayıtlar HTTP metodu, yol, deneme numarası, süre ve yanıt durumunu içerir. Backend standart doğrulama alan yolları sağladığında `invalidFields` kaydedilir, reddedilen değerler ve ham hata gövdesi kaydedilmez. Backend tarafında eşleştirme için bu başlığın sunucu loglarına da aktarılması gerekir.
-- Son 100 kayıt yalnız bellekte tutulur. `logger.getRecentLogs()` bağımsız bir kopya, `logger.exportLogs()` temizlenmiş JSON döndürür. Uygulama kapanınca kayıtlar kaybolur. Varsayılan konsol seviyesi geliştirmede debug, üretimde info'dur. Konsol filtresi bellek tamponunu filtrelemez. Harici toplama veya kalıcı log saklama entegrasyonu yoktur.
+- Son 100 kayıt uygulama belleğinde tutulur. `logger.getRecentLogs()` bağımsız bir kopya, `logger.exportLogs()` temizlenmiş JSON döndürür. Uygulama kapanınca bellek tamponu kaybolur. Varsayılan konsol seviyesi geliştirmede debug, üretimde info'dur. Konsol filtresi bellek tamponunu filtrelemez. Preview build'deki sınırlı uzak tanılama aktarımı aşağıda açıklanır.
 - ESLint, logger ve test dosyaları dışında doğrudan `console` kullanımını engeller. `check:health` komutu da aynı logger'ı kullanır. Etkileşimli proje sıfırlama komutunun kullanıcı yönergeleri doğrudan terminale yazılır.
+
+### Supabase sistem ve veri durumu
+
+Menüdeki Supabase durumu, PostgREST erişimini `public.instruments` tablosundan en fazla bir `id` okuyarak kontrol eder. Boş sonuç geçerli bir yanıt sayılır; eksik tablo veya erişim izni hatası başarısız gösterilir. PostgREST sorgusu ve Auth oturum kontrolü 6 saniyeyle sınırlandırılır; PostgREST isteği süre aşımında iptal edilir. Başarısız veya yavaş PostgREST kontrolünün durumu ve hata kodu güvenli loglara yazılır. Bu kontrol yalnız mobil istemcinin bu tabloya erişimini doğrular; FinBot işleri veya diğer veritabanı bileşenleri için kapsamlı sağlık kontrolü değildir. İç kullanımdaki `jobs.data_providers` mobil uygulamaya açılmaz.
 
 ### Agent servisi ve sunucu kaynakları
 

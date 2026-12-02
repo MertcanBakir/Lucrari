@@ -54,10 +54,11 @@ it('keeps running EC2 separate from an unreachable API and provides retry', asyn
   expect(screen.getByText('Çalışıyor')).toBeOnTheScreen(); expect(screen.getByText('Yeniden dene')).toBeOnTheScreen();
   expect(screen.queryByText('Sunucu kaynakları')).toBeNull();
 });
-it.each([401, 403, 503])('never guesses EC2 state or probes health after management %s', async status => {
+it.each([401, 403, 500, 503])('never guesses EC2 state or probes health after management %s', async status => {
   management.mockRejectedValue(new ServerManagementError('Durum doğrulanamadı', status));
   render(<AgentHealthScreen />); await act(async () => {});
   expect(resources).not.toHaveBeenCalled(); expect(publicHealth).not.toHaveBeenCalled();
   expect(screen.queryByText('Sunucuyu başlat')).toBeNull(); expect(screen.queryByText('Sunucuyu durdur')).toBeNull();
+  if (status >= 500) expect(screen.getByText('Durum alınamadı')).toBeOnTheScreen();
   expect(screen.getByLabelText('Geri Dön')).toBeOnTheScreen();
 });

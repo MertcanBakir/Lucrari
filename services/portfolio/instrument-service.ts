@@ -53,7 +53,7 @@ export async function searchInstrumentsDetailed(
   const client = getSupabaseClient();
 
   try {
-    let q = (client.from('instruments') as any)
+    let q = client.from('instruments')
       .select(`
         id,
         symbol,
@@ -109,7 +109,7 @@ export async function searchInstrumentsDetailed(
       };
     }
 
-    const rawList = data as any[];
+    const rawList = data;
     const items: InstrumentWithPrice[] = rawList.map((row) => {
       const priceRow = Array.isArray(row.instrument_latest_prices)
         ? row.instrument_latest_prices[0]
