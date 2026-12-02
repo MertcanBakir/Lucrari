@@ -17,17 +17,18 @@ jest.mock('@/hooks/use-system-health', () => ({ useSystemHealth: jest.fn() }));
 const refetch = jest.fn().mockResolvedValue(undefined);
 beforeEach(() => jest.clearAllMocks());
 
-it('refreshes and navigates back from Supabase diagnostics', async () => {
-  const state = { report: null, isLoading: true, isRefetching: false, error: null, lastChecked: null, refetch };
+it('refreshes from the card and navigates back without a header refresh button', async () => {
+  const state = { report: null, isLoading: false, isRefetching: false, error: null, lastChecked: null, refetch };
   const useHealth = jest.mocked(useSupabaseHealth).mockReturnValue(state);
   const view = render(<SupabaseHealthScreen />);
-  fireEvent.press(screen.getByLabelText('Bağlantıyı Yenile'));
+  expect(screen.queryByLabelText('Bağlantıyı Yenile')).toBeNull();
+  fireEvent.press(screen.getByText('Bağlantıyı Yeniden Kontrol Et'));
   await waitFor(() => expect(refetch).toHaveBeenCalled());
   fireEvent.press(screen.getByLabelText('Geri Dön'));
   await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
   useHealth.mockReturnValue({ ...state, isRefetching: true });
   view.rerender(<SupabaseHealthScreen />);
-  expect(screen.getByLabelText('Bağlantıyı Yenile')).toBeDisabled();
+  expect(screen.queryByLabelText('Bağlantıyı Yenile')).toBeNull();
 });
 
 it('switches system health from initial loading to error, retries and renders real job sections', async () => {

@@ -7,7 +7,6 @@ import * as SplashScreen from 'expo-splash-screen';
 import RootLayout from '@/app/_layout';
 import TabLayout from '@/app/(tabs)/_layout';
 import MenuScreen from '@/app/(tabs)/menu';
-import ModalScreen from '@/app/modal';
 import { useAuth } from '@/context/auth-context';
 import { useAppTheme } from '@/context/theme-context';
 
@@ -65,20 +64,18 @@ it('waits for auth before hiding splash and registers each root route', () => {
   setAuth(false);
   const view = render(<RootLayout />);
   expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
-  for (const route of ['(tabs)', 'portfolio-activity', 'modal', 'system-health', 'supabase-health']) {
+  for (const route of ['(tabs)', 'portfolio-activity', 'system-health', 'supabase-health']) {
     expect(screen.getByText(route)).toBeOnTheScreen();
   }
+  expect(screen.queryByText('modal')).toBeNull();
   setAuth(true);
   view.rerender(<RootLayout />);
   expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
 });
 
-it('registers the four tab labels and provides the modal return link', () => {
-  const view = render(<TabLayout />);
+it('registers the four tab labels', () => {
+  render(<TabLayout />);
   for (const tab of ['Yatırımlarım', 'Home', 'Agent', 'Menü']) expect(screen.getByText(tab)).toBeOnTheScreen();
-  view.unmount();
-  render(<ModalScreen />);
-  expect(screen.getByRole('link', { name: '/' })).toHaveTextContent('Go to home screen');
 });
 
 it('changes theme on request and resets only after confirmation', async () => {

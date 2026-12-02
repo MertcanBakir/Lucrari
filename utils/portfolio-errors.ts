@@ -34,21 +34,22 @@ export class PortfolioOperationError extends Error {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
 /**
  * Checks if a raw error object, string, or exception indicates a network/transport failure
  * that warrants an idempotent retry. Rejects deterministic server/domain errors.
  */
 function isRawTransportError(err: unknown): boolean {
   if (!err) return false;
-  const code =
-    typeof err === 'object' && err !== null && 'code' in err && typeof (err as { code: unknown }).code === 'string'
-      ? (err as { code: string }).code
-      : '';
+  const code = isRecord(err) && typeof err.code === 'string' ? err.code : '';
   const msg =
     typeof err === 'string'
       ? err
-      : typeof err === 'object' && err !== null && 'message' in err && typeof (err as { message: unknown }).message === 'string'
-        ? (err as { message: string }).message
+      : isRecord(err) && typeof err.message === 'string'
+        ? err.message
         : String(err);
 
   const combined = `${code} ${msg}`.toLowerCase();
@@ -87,15 +88,12 @@ function isRawTransportError(err: unknown): boolean {
  */
 export function formatPortfolioRpcError(err: unknown): string {
   if (!err) return 'Bilinmeyen bir hata oluştu.';
-  const code =
-    typeof err === 'object' && err !== null && 'code' in err && typeof (err as { code: unknown }).code === 'string'
-      ? (err as { code: string }).code
-      : '';
+  const code = isRecord(err) && typeof err.code === 'string' ? err.code : '';
   const msg =
     typeof err === 'string'
       ? err
-      : typeof err === 'object' && err !== null && 'message' in err && typeof (err as { message: unknown }).message === 'string'
-        ? (err as { message: string }).message
+      : isRecord(err) && typeof err.message === 'string'
+        ? err.message
         : String(err);
 
   const combined = `${code} ${msg}`;
@@ -231,11 +229,7 @@ export function createPortfolioOperationError(
 
   const isRetryable = options?.isRetryable ?? isRawTransportError(rawError);
 
-  const code =
-    options?.code ??
-    (typeof rawError === 'object' && rawError !== null && 'code' in rawError && typeof (rawError as { code: unknown }).code === 'string'
-      ? (rawError as { code: string }).code
-      : null);
+  const code = options?.code ?? (isRecord(rawError) && typeof rawError.code === 'string' ? rawError.code : null);
 
   // If userMessageIsFinal is specified, actionDescription is the exact final message for the user.
   if (options?.userMessageIsFinal && actionDescription && actionDescription.trim()) {
@@ -301,13 +295,13 @@ export function isRetryablePortfolioTransportError(err: unknown): boolean {
   }
 
   // 2. Structured error object with isRetryable property
-  if (typeof err === 'object' && err !== null && 'isRetryable' in err && typeof (err as any).isRetryable === 'boolean') {
-    return (err as any).isRetryable;
+  if (isRecord(err) && typeof err.isRetryable === 'boolean') {
+    return err.isRetryable;
   }
 
   // 3. Inspect cause or originalError chain if present
-  if (typeof err === 'object' && err !== null && ('cause' in err || 'originalError' in err)) {
-    const nested = (err as any).cause || (err as any).originalError;
+  if (isRecord(err) && ('cause' in err || 'originalError' in err)) {
+    const nested = err.cause || err.originalError;
     if (nested && nested !== err && isRetryablePortfolioTransportError(nested)) {
       return true;
     }

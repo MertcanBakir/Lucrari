@@ -15,6 +15,13 @@ try {
 
 let clientInstance: SupabaseClient<Database> | null = null;
 
+function reportStorageFailure(operation: 'read' | 'write' | 'delete', platform: string): void {
+  log.warn('supabase.auth.storage.failed', {
+    message: 'Supabase auth storage operation failed.',
+    context: { operation, platform },
+  });
+}
+
 function getAuthStorage() {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -33,6 +40,7 @@ function getAuthStorage() {
           }
           return await SecureStore.getItemAsync(key);
         } catch {
+          reportStorageFailure('read', Platform.OS);
           return null;
         }
       },
@@ -46,6 +54,7 @@ function getAuthStorage() {
           }
           await SecureStore.setItemAsync(key, value);
         } catch {
+          reportStorageFailure('write', Platform.OS);
           // Fallback if secure store write fails
         }
       },
@@ -59,6 +68,7 @@ function getAuthStorage() {
           }
           await SecureStore.deleteItemAsync(key);
         } catch {
+          reportStorageFailure('delete', Platform.OS);
           // Fallback
         }
       },

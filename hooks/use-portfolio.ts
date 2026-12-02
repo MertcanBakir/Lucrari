@@ -63,6 +63,7 @@ export function usePortfolio() {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [isStale, setIsStale] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastFetchedTimestamp, setLastFetchedTimestamp] = useState<number>(0);
 
   // Request sequence counter and mount flag to prevent race conditions & unmount state updates
   const requestIdRef = useRef<number>(0);
@@ -117,7 +118,9 @@ export function usePortfolio() {
 
       setIsStale(hasStaleMarketData);
       setError(null);
-      lastFetchedTimestampRef.current = Date.now();
+      const fetchedAt = Date.now();
+      lastFetchedTimestampRef.current = fetchedAt;
+      setLastFetchedTimestamp(fetchedAt);
 
       log.debug('portfolio.load.completed', {
         message: 'Portfolio load completed.',
@@ -226,7 +229,7 @@ export function usePortfolio() {
     isRefreshing,
     isStale,
     error,
-    lastFetchedTimestamp: lastFetchedTimestampRef.current,
+    lastFetchedTimestamp,
     refreshPortfolio,
     updateCash,
     addTransaction,

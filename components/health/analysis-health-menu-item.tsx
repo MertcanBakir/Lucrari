@@ -24,7 +24,7 @@ export function AnalysisHealthMenuItem() {
     online: { label, color: resourceStatus ? resourceColor[resourceStatus] : theme.positive, background: theme.surfaceHighlight, border: theme.border },
     forbidden: { label: 'Yetki gerekli', color: theme.warning, background: theme.warningBg, border: theme.warningBorder },
     unauthorized: { label: 'Oturum gerekli', color: theme.warning, background: theme.warningBg, border: theme.warningBorder },
-    error: { label: 'Kontrol başarısız', color: theme.warning, background: theme.warningBg, border: theme.warningBorder },
+    error: { label: 'Durum alınamadı', color: theme.warning, background: theme.warningBg, border: theme.warningBorder },
     unreachable: { label: 'Erişilemiyor', color: theme.warning, background: theme.warningBg, border: theme.warningBorder },
   }[status];
 

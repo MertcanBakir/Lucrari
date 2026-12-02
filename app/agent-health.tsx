@@ -18,7 +18,7 @@ const messages = {
   unreachable: 'API’ye henüz ulaşılamıyor',
   forbidden: 'Kaynak ölçümleri yalnızca yapılandırılmış kişisel hesap sahibine açıktır.',
   unauthorized: 'Kaynak ölçümleri için geçerli bir oturum gerekli. Hesabınızla tekrar giriş yapın.',
-  error: 'Agent sağlık bilgileri şu anda alınamıyor.',
+  error: 'Sunucu durumu yönetim API’sinden doğrulanamadı.',
 };
 
 export default function AgentHealthScreen() {

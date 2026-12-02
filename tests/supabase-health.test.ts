@@ -8,6 +8,7 @@ import {
 import { getSupabaseClient } from '@/services/supabase/client';
 import { getSupabaseConfig, validateSupabaseConfig } from '@/services/supabase/config';
 import { deferred } from './helpers/deferred';
+import { logger } from '@/utils/logger';
 
 jest.mock('@/services/supabase/config', () => ({
   ...jest.requireActual('@/services/supabase/config'),
@@ -19,6 +20,9 @@ jest.mock('@/services/supabase/client', () => ({ getSupabaseClient: jest.fn() })
 const endpoint = 'https://health-test.supabase.co';
 const key = 'sb_publishable_123456789012345';
 const select = jest.fn();
+const limit = jest.fn();
+const from = jest.fn();
+const selectColumns = jest.fn();
 const getSession = jest.fn();
 const configuration = {
   isValid: true, url: endpoint, anonKey: key, keyType: 'publishable' as const, errors: [], warnings: [],
@@ -30,19 +34,26 @@ beforeEach(() => {
   jest.mocked(validateSupabaseConfig).mockReturnValue(configuration);
   jest.mocked(getSupabaseConfig).mockReturnValue({ url: endpoint, anonKey: key, isConfigured: true });
   jest.mocked(getSupabaseClient).mockReturnValue({
-    from: () => ({ select: () => ({ limit: select }) }),
+    from,
     auth: { getSession },
   } as unknown as ReturnType<typeof getSupabaseClient>);
-  select.mockResolvedValue({ data: [{ code: 'test' }], error: null });
+  from.mockReturnValue({ select: selectColumns });
+  selectColumns.mockReturnValue({ limit });
+  limit.mockReturnValue({ abortSignal: select });
+  select.mockResolvedValue({ data: [{ id: 'test' }], error: null });
   getSession.mockResolvedValue({ data: { session: null }, error: null });
   fetchHealth = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200 }));
   clearSupabaseHealthCache();
+  logger.clearLogs();
+  logger.setSilent(true);
 });
 
 afterEach(() => {
   jest.restoreAllMocks();
   jest.useRealTimers();
   clearSupabaseHealthCache();
+  logger.clearLogs();
+  logger.setSilent(false);
 });
 
 it('reports invalid configuration before attempting network or database access', async () => {
@@ -76,6 +87,10 @@ it('deduplicates concurrent checks, serves fresh cache, and refreshes after TTL 
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   }));
   expect(report.overallStatus).toBe('healthy');
+  expect(from).toHaveBeenCalledWith('instruments');
+  expect(selectColumns).toHaveBeenCalledWith('id');
+  expect(limit).toHaveBeenCalledWith(1);
+  expect(select).toHaveBeenCalledWith(expect.any(AbortSignal));
   expect(report.checks.map(({ id, status }) => [id, status])).toEqual([
     ['config', 'pass'], ['gateway', 'pass'], ['rest_db', 'pass'], ['auth', 'pass'],
   ]);
@@ -91,7 +106,11 @@ it('deduplicates concurrent checks, serves fresh cache, and refreshes after TTL 
 });
 
 it.each([
-  [401, '42P01', 'auth error', 'unhealthy', ['fail', 'pass', 'warn']],
+  [401, '42P01', 'auth error', 'unhealthy', ['fail', 'fail', 'warn']],
+  [200, 'PGRST205', null, 'unhealthy', ['pass', 'fail', 'pass']],
+  [200, '42703', null, 'unhealthy', ['pass', 'fail', 'pass']],
+  [200, 'PGRST204', null, 'unhealthy', ['pass', 'fail', 'pass']],
+  [200, '42501', null, 'unhealthy', ['pass', 'fail', 'pass']],
   [503, 'PGRST301', null, 'degraded', ['warn', 'warn', 'pass']],
   [200, 'OTHER', null, 'degraded', ['pass', 'warn', 'pass']],
 ] as const)('classifies gateway %i and database %s', async (http, dbCode, authError, overall, statuses) => {
@@ -132,15 +151,66 @@ it('warns on slow responses and configuration warnings without exposing credenti
   expect(report.checks.map(({ status }) => status)).toEqual(['warn', 'warn', 'warn', 'warn']);
   expect(JSON.stringify(report)).not.toContain(key);
   expect(report.checks[3].message).toContain('Anonim');
+  expect(JSON.parse(logger.exportLogs())).toEqual(expect.arrayContaining([
+    expect.objectContaining({ event: 'supabase.health.rest.unhealthy', context: { status: 'warn', code: null } }),
+  ]));
 });
 
 it.each([
-  ['table does not exist', 'pass'],
+  ['table does not exist', 'fail'],
+  ['Table DOES NOT EXIST', 'fail'],
   ['JWT expired', 'warn'],
-  ['permission denied', 'warn'],
+  ['jwt expired', 'warn'],
+  ['permission denied', 'fail'],
+  ['Permission Denied', 'fail'],
 ] as const)('interprets PostgREST fallback message %s', async (message, expected) => {
   select.mockResolvedValueOnce({ data: null, error: { code: 'OTHER', message } });
   expect((await checkSupabaseHealth()).checks[2].status).toBe(expected);
+});
+
+it('exports the PostgREST error code without logging the raw error message', async () => {
+  select.mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'permission denied' } });
+  await checkSupabaseHealth();
+  const entry = JSON.parse(logger.exportLogs()).find((item: { event: string }) => item.event === 'supabase.health.rest.unhealthy');
+  expect(entry).toMatchObject({ level: 'warn', scope: 'SupabaseHealth', context: { status: 'fail', code: '42501' } });
+  expect(entry.message).not.toContain('permission denied');
+});
+
+it('times out a stalled PostgREST query, aborts it, and releases the in-flight check', async () => {
+  jest.useFakeTimers();
+  const stalled = deferred<{ error: null }>();
+  select.mockReturnValueOnce(stalled.promise);
+  const first = checkSupabaseHealth();
+  await jest.advanceTimersByTimeAsync(6000);
+  const report = await first;
+  expect(report.checks[2]).toMatchObject({ status: 'fail', details: { code: 'TIMEOUT' } });
+  expect(select.mock.calls[0][0].aborted).toBe(true);
+  expect(JSON.parse(logger.exportLogs())).toEqual(expect.arrayContaining([
+    expect.objectContaining({ event: 'supabase.health.rest.unhealthy', context: expect.objectContaining({ code: 'TIMEOUT' }) }),
+  ]));
+  await checkSupabaseHealth({ forceRefresh: true });
+  expect(select).toHaveBeenCalledTimes(2);
+  stalled.resolve({ error: null });
+});
+
+it('times out a stalled auth session check and releases the in-flight check', async () => {
+  jest.useFakeTimers();
+  const stalled = deferred<{ data: { session: null }; error: null }>();
+  getSession.mockReturnValueOnce(stalled.promise);
+  const first = checkSupabaseHealth();
+  await jest.advanceTimersByTimeAsync(6000);
+  const report = await first;
+  expect(report.checks[3]).toMatchObject({ status: 'fail', details: { code: 'TIMEOUT' } });
+  await checkSupabaseHealth({ forceRefresh: true });
+  expect(getSession).toHaveBeenCalledTimes(2);
+  stalled.resolve({ data: { session: null }, error: null });
+});
+
+it('treats an empty instruments table as a successful PostgREST query', async () => {
+  select.mockResolvedValueOnce({ data: [], error: null });
+  const report = await checkSupabaseHealth();
+  expect(report.checks[2]).toMatchObject({ status: 'pass' });
+  expect(report.checks[2].message).toContain('instruments tablosu sorgulanabilir');
 });
 
 it('uses diagnostic fallback text when low-level errors have no standard shape', async () => {

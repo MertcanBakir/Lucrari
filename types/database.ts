@@ -19,7 +19,6 @@ export type MarketType = 'BIST100' | 'NASDAQ100' | 'CRYPTO' | 'TEFAS' | 'FX';
 export type ExtendedMarketType = MarketType | 'ALL';
 export type AssetType = 'stock' | 'crypto' | 'fund' | 'fx';
 export type CurrencyCode = 'TRY' | 'USD';
-export type ProviderType = 'earnings' | 'economic' | 'market';
 export type TriggerType = 'scheduled' | 'manual' | 'backfill';
 export type JobStatus = 'running' | 'success' | 'partial' | 'failed';
 export type ProviderScope = 'BIST100' | 'NASDAQ100' | 'ECONOMIC';
@@ -113,7 +112,13 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
         };
-        Relationships: [];
+        Relationships: [{
+          foreignKeyName: 'instrument_latest_prices_instrument_id_fkey';
+          columns: ['instrument_id'];
+          isOneToOne: true;
+          referencedRelation: 'instruments';
+          referencedColumns: ['id'];
+        }];
       };
       portfolios: {
         Row: {
@@ -413,42 +418,6 @@ export interface Database {
           mkk_member_oid?: string;
           kap_company_name?: string | null;
           last_verified_at?: string | null;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
-      data_providers: {
-        Row: {
-          id: string;
-          code: string;
-          name: string;
-          provider_type: ProviderType;
-          official_source: boolean;
-          base_url: string | null;
-          is_active: boolean;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          code: string;
-          name: string;
-          provider_type: ProviderType;
-          official_source?: boolean;
-          base_url?: string | null;
-          is_active?: boolean;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          code?: string;
-          name?: string;
-          provider_type?: ProviderType;
-          official_source?: boolean;
-          base_url?: string | null;
-          is_active?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -971,7 +940,6 @@ export type PortfolioTransaction = Database['public']['Tables']['portfolio_trans
 export type PortfolioSnapshot = Database['public']['Tables']['portfolio_snapshots']['Row'];
 export type PortfolioSnapshotPosition = Database['public']['Tables']['portfolio_snapshot_positions']['Row'];
 export type KapMemberMapping = Database['public']['Tables']['kap_member_mappings']['Row'];
-export type DataProvider = Database['public']['Tables']['data_providers']['Row'];
 export type RefreshRun = Database['public']['Tables']['refresh_runs']['Row'];
 export type ProviderRunResult = Database['public']['Tables']['provider_run_results']['Row'];
 export type EarningsEvent = Database['public']['Tables']['earnings_events']['Row'];

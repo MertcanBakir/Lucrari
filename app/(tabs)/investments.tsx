@@ -1,4 +1,3 @@
-import { LoadingSkeleton } from '@/components/feedback/loading-skeleton';
 /** Investment tracking with moving average cost and optional manual cash. */
 
 import React, { useState, useMemo, useCallback } from 'react';
@@ -17,18 +16,13 @@ import { useAuth } from '@/context/auth-context';
 import { useAppTheme } from '@/context/theme-context';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { usePortfolio } from '@/hooks/use-portfolio';
-import { PortfolioHeader } from '@/components/portfolio/portfolio-header';
-import { PortfolioSummaryCard } from '@/components/portfolio/portfolio-summary-card';
-import { PortfolioAllocationCard } from '@/components/portfolio/portfolio-allocation-card';
 import { PortfolioActivityEntryCard } from '@/components/portfolio/portfolio-activity-entry-card';
-import { MarketFilterChips } from '@/components/portfolio/market-filter-chips';
+import { PortfolioListHeader } from '@/components/portfolio/portfolio-list-header';
 import { PositionCard } from '@/components/portfolio/position-card';
 import { PositionDetailModal } from '@/components/portfolio/position-detail-modal';
 import { PositionTradeModal } from '@/components/portfolio/position-trade-modal';
 import { TransactionModal, type TxModeType } from '@/components/portfolio/transaction-modal';
 import { CashBalanceModal } from '@/components/portfolio/cash-balance-modal';
-import { StaleDataBanner } from '@/components/portfolio/stale-data-banner';
-import { PortfolioErrorView } from '@/components/portfolio/portfolio-error-view';
 import { type CurrencyMode, type PnlMode } from '@/utils/financial-math';
 import { shouldRefreshOnFocus, FOCUS_REFETCH_STALE_TTL_MS } from '@/utils/focus-refresh';
 import { resolvePortfolioViewState } from '@/utils/portfolio-view-state';
@@ -190,108 +184,37 @@ function InvestmentsSessionScreen() {
   });
   const isReady = Boolean(portfolio && !isInitialLoading && !isInitialError);
 
-  // List Header Component
-  const renderListHeader = useCallback(() => {
-    return (
-      <View>
-        {/* Stale Data Notification */}
-        {isStale && (
-          <StaleDataBanner onRefresh={refreshPortfolio} isRefreshing={isRefreshing} />
-        )}
-
-        {/* Screen Header */}
-        <PortfolioHeader
-          portfolioName={portfolio?.name}
-          currencyMode={currencyMode}
-          onToggleCurrency={handleToggleCurrency}
-          onAddTransaction={() => handleOpenTransactionModal('BUY')}
-          disabled={!isReady}
-        />
-
-        {/* Initial Loading Spinner */}
-        {isInitialLoading && (
-          <LoadingSkeleton variant="portfolio" label="Portföy verileri yükleniyor..." />
-        )}
-
-        {/* Initial Load Error View */}
-        {isInitialError && (
-          <PortfolioErrorView
-            error={error}
-            onRetry={refreshPortfolio}
-            isLoading={isRefreshing || isLoading}
-          />
-        )}
-
-        {/* Main Dashboard Cards (Shown when data is loaded) */}
-        {!isInitialError && !isInitialLoading && (
-          <>
-            {/* 1. Main Wealth Summary Card */}
-            <PortfolioSummaryCard
-              stats={stats}
-              currencyMode={currencyMode}
-              pnlMode={pnlMode}
-              usdTryRate={usdTryRate}
-              onTogglePnlMode={handleTogglePnlMode}
-              onToggleCurrency={handleToggleCurrency}
-              onOpenChart={handleOpenChart}
-              onEditCash={() => setIsCashModalVisible(true)}
-            />
-
-            {/* 2. Asset Allocation Breakdown Card */}
-            <PortfolioAllocationCard
-              allocationItems={allocationItems}
-              currencyMode={currencyMode}
-              usdTryRate={usdTryRate}
-            />
-
-            {/* 3. Market Filters */}
-            <MarketFilterChips
-              activeMarket={activeMarket}
-              onSelectMarket={setActiveMarket}
-            />
-
-            {/* 4. Section Title & PnL Mode Indicator */}
-            <View style={styles.holdingsHeaderRow}>
-              <Text style={[styles.holdingsSectionTitle, { color: theme.textSecondary }]}>
-                POZİSYONLAR ({filteredPositions.length})
-              </Text>
-              <View
-                style={[
-                  styles.holdingsHeaderBadge,
-                  { backgroundColor: theme.surfaceHighlight, borderColor: theme.borderSubtle },
-                ]}
-              >
-                <Text style={[styles.holdingsHeaderCurrencyHint, { color: theme.textSecondary }]}>
-                  {pnlMode === 'DAILY' ? 'Günlük Değişim' : 'Açık K/Z'} • {currencyMode}
-                </Text>
-              </View>
-            </View>
-          </>
-        )}
-      </View>
-    );
-  }, [
-    isStale,
-    isRefreshing,
-    refreshPortfolio,
-    portfolio?.name,
-    currencyMode,
-    handleToggleCurrency,
-    handleOpenTransactionModal,
-    isReady,
-    isInitialLoading,
-    theme,
-    isInitialError,
-    error,
-    isLoading,
-    stats,
-    pnlMode,
-    usdTryRate,
-    handleTogglePnlMode,
-    handleOpenChart,
-    allocationItems,
-    activeMarket,
-    filteredPositions.length,
+  const renderListHeader = useCallback(() => (
+    <PortfolioListHeader
+      colorScheme={colorScheme}
+      isStale={isStale}
+      isRefreshing={isRefreshing}
+      isLoading={isLoading}
+      isInitialLoading={isInitialLoading}
+      isInitialError={isInitialError}
+      isReady={isReady}
+      error={error}
+      portfolioName={portfolio?.name}
+      stats={stats}
+      allocationItems={allocationItems}
+      currencyMode={currencyMode}
+      pnlMode={pnlMode}
+      usdTryRate={usdTryRate}
+      activeMarket={activeMarket}
+      positionCount={filteredPositions.length}
+      onRefresh={refreshPortfolio}
+      onToggleCurrency={handleToggleCurrency}
+      onTogglePnlMode={handleTogglePnlMode}
+      onAddTransaction={() => handleOpenTransactionModal('BUY')}
+      onOpenChart={handleOpenChart}
+      onEditCash={() => setIsCashModalVisible(true)}
+      onSelectMarket={setActiveMarket}
+    />
+  ), [
+    colorScheme, isStale, isRefreshing, isLoading, isInitialLoading, isInitialError,
+    isReady, error, portfolio?.name, stats, allocationItems, currencyMode, pnlMode,
+    usdTryRate, activeMarket, filteredPositions.length, refreshPortfolio,
+    handleToggleCurrency, handleTogglePnlMode, handleOpenTransactionModal, handleOpenChart,
   ]);
 
   // List Empty Component
@@ -401,28 +324,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: Platform.OS === 'ios' ? 56 : 36,
     paddingBottom: 100,
-  },
-  holdingsHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-    paddingHorizontal: 2,
-  },
-  holdingsSectionTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-  },
-  holdingsHeaderBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  holdingsHeaderCurrencyHint: {
-    fontSize: 11,
-    fontWeight: '600',
   },
   emptyPositionsCard: {
     borderRadius: 16,

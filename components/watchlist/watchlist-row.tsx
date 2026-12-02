@@ -38,11 +38,11 @@ export interface WatchlistRowProps {
   isPendingMutation?: boolean;
   onRemove: (instrumentId: string) => void;
   onSwipeOpen?: (instrumentId: string) => void;
-  onSwipeClose?: () => void;
+  onSwipeClose?: (instrumentId: string) => void;
   onDismissOpenRows?: () => void;
 }
 
-export function WatchlistRow({
+export const WatchlistRow = React.memo(function WatchlistRow({
   item,
   isOpen = false,
   isAnyRowOpen = false,
@@ -109,7 +109,7 @@ export function WatchlistRow({
             onSwipeOpen?.(item.instrumentId);
           } else {
             snapTo(action.targetOffset);
-            onSwipeClose?.();
+            onSwipeClose?.(item.instrumentId);
           }
         },
         onPanResponderTerminate: () => {
@@ -134,7 +134,7 @@ export function WatchlistRow({
   const handleCardPress = () => {
     if (isOpenRef.current) {
       snapTo(0);
-      onSwipeClose?.();
+      onSwipeClose?.(item.instrumentId);
       return;
     }
     if (isAnyRowOpen) {
@@ -251,7 +251,7 @@ export function WatchlistRow({
       </Animated.View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   swipeContainer: {

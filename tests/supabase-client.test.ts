@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { getSupabaseClient, resetSupabaseClient, supabase } from '@/services/supabase/client';
 import { getSupabaseConfig } from '@/services/supabase/config';
+import { logger } from '@/utils/logger';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn() }));
 jest.mock('expo-secure-store', () => ({
@@ -23,12 +24,14 @@ function getStorage() {
 
 beforeEach(() => {
   jest.resetAllMocks();
+  logger.clearLogs();
+  logger.setSilent(true);
   resetSupabaseClient();
   construct.mockReturnValue({} as ReturnType<typeof createClient>);
   jest.mocked(getSupabaseConfig).mockReturnValue({ url, anonKey: key, isConfigured: true });
 });
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => { jest.restoreAllMocks(); logger.clearLogs(); logger.setSilent(false); });
 
 it('creates a single configured client and replaces it after reset', () => {
   expect(supabase.client).toBe(getSupabaseClient());
@@ -57,6 +60,13 @@ it('persists native auth in secure storage and tolerates storage failures', asyn
   expect(await storage.getItem('auth')).toBeNull();
   await expect(storage.setItem('auth', 'session')).resolves.toBeUndefined();
   await expect(storage.removeItem('auth')).resolves.toBeUndefined();
+  expect(logger.getRecentLogs().filter(entry => entry.event === 'supabase.auth.storage.failed'))
+    .toEqual(expect.arrayContaining([
+      expect.objectContaining({ level: 'warn', context: { operation: 'read', platform: 'ios' } }),
+      expect.objectContaining({ level: 'warn', context: { operation: 'write', platform: 'ios' } }),
+      expect.objectContaining({ level: 'warn', context: { operation: 'delete', platform: 'ios' } }),
+    ]));
+  expect(logger.exportLogs()).not.toContain('session');
 });
 
 it('allows web sessions when local storage is absent', async () => {

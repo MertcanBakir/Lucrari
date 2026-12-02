@@ -9,6 +9,19 @@
 
 export const EMPTY_VALUE_PLACEHOLDER = '—';
 
+const currencyFormatters = new Map<string, Intl.NumberFormat>();
+const percentageFormatters = new Map<string, Intl.NumberFormat>();
+const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function cachedFormatter<T>(cache: Map<string, T>, key: string, create: () => T): T {
+  let formatter = cache.get(key);
+  if (!formatter) {
+    formatter = create();
+    cache.set(key, formatter);
+  }
+  return formatter;
+}
+
 /**
  * Formats latency in milliseconds with unit.
  * Example: 142 ms
@@ -42,12 +55,12 @@ export function formatCurrency(
     return EMPTY_VALUE_PLACEHOLDER;
   }
 
-  return new Intl.NumberFormat(locale, {
+  return cachedFormatter(currencyFormatters, JSON.stringify([locale, currency]), () => new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(value);
+  })).format(value);
 }
 
 /**
@@ -64,12 +77,12 @@ export function formatPercentage(
     return EMPTY_VALUE_PLACEHOLDER;
   }
 
-  const formatted = new Intl.NumberFormat(locale, {
+  const formatted = cachedFormatter(percentageFormatters, JSON.stringify([locale, includeSign, decimals]), () => new Intl.NumberFormat(locale, {
     style: 'percent',
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
     signDisplay: includeSign ? 'exceptZero' : 'auto',
-  }).format(value / 100);
+  })).format(value / 100);
 
   return formatted;
 }
@@ -86,7 +99,7 @@ export function formatDateTime(
     const d = typeof date === 'string' ? new Date(date) : date;
     if (isNaN(d.getTime())) return EMPTY_VALUE_PLACEHOLDER;
 
-    return new Intl.DateTimeFormat(locale, {
+    return cachedFormatter(dateTimeFormatters, locale, () => new Intl.DateTimeFormat(locale, {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -94,7 +107,7 @@ export function formatDateTime(
       minute: '2-digit',
       second: '2-digit',
       hour12: false,
-    }).format(d);
+    })).format(d);
   } catch {
     return EMPTY_VALUE_PLACEHOLDER;
   }
