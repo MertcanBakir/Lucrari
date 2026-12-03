@@ -10,8 +10,8 @@ import {
   getDefaultAppleCalendarId,
   openAppleCalendar,
   requestCalendarPermission,
-} from '../services/calendar/apple-calendar-service';
-import type { CalendarEventItem } from '../services/calendar/calendar-service';
+} from '../../services/calendar/apple-calendar-service';
+import type { CalendarEventItem } from '../../services/calendar/calendar-service';
 
 jest.mock('expo-calendar', () => ({
   EntityTypes: { EVENT: 'event' },

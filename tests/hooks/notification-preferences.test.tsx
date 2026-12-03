@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useAuth } from '@/context/auth-context';
 import { useNotificationPreferences } from '@/hooks/use-notification-preferences';
 import { getNotificationPreferences, setNotificationPreferences } from '@/services/notifications/preferences-service';
-import { deferred } from '../helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 import type { NotificationPreferences } from '@/types/notifications';
 jest.mock('@/context/auth-context', () => ({ useAuth: jest.fn() }));
 jest.mock('@/services/notifications/preferences-service', () => ({

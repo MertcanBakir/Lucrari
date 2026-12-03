@@ -5,7 +5,7 @@ import { AnalysisHealthMenuItem } from '@/components/health/analysis-health-menu
 import { useAgentHealth } from '@/hooks/use-agent-health';
 import { useAppTheme } from '@/context/theme-context';
 import { normalizeAgentHealth } from '@/utils/agent-health';
-import { hostHealthPayload } from './agent-health-fixtures';
+import { hostHealthPayload } from '../fixtures/ui/agent-health-fixtures';
 
 jest.mock('expo-router', () => ({ useRouter: jest.fn() }));
 jest.mock('@/hooks/use-agent-health', () => ({ useAgentHealth: jest.fn() }));

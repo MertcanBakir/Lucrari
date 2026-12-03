@@ -7,7 +7,7 @@ import {
   getNextMonth,
   isSameDay,
   formatDateKey,
-} from '../utils/calendar-utils';
+} from '../../utils/calendar-utils';
 
 describe('Calendar Utilities', () => {
   it('should format month and year in Turkish correctly', () => {

@@ -6,8 +6,8 @@ import { useAnalysisConnections } from '@/hooks/use-analysis-connections';
 import { useAnalysisAvailability } from '@/hooks/use-analysis-availability';
 import * as analysisService from '@/services/analysis/analysis-service';
 import type { AnalysisCreateInput, AnalysisHistoryResult, AnalysisProvidersResult, AnalysisRecord } from '@/types/analysis';
-import { analysis, date, report } from '../ui/fixtures';
-import { deferred } from '../helpers/deferred';
+import { analysis, date, report } from '../fixtures/ui/fixtures';
+import { deferred } from '../fixtures/helpers/deferred';
 
 let mockFocused = false;
 jest.mock('react-native', () => Object.create(jest.requireActual('react-native'), {

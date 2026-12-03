@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useAuth } from '@/context/auth-context';
 import { useNotificationPortfolio } from '@/hooks/use-notification-portfolio';
 import { fetchNotificationPortfolioSummary } from '@/services/notifications/portfolio-summary-service';
-import { deferred } from '../helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 jest.mock('@/context/auth-context', () => ({ useAuth: jest.fn() }));
 jest.mock('@/services/notifications/portfolio-summary-service', () => ({ fetchNotificationPortfolioSummary: jest.fn() }));
 const id = '11111111-1111-4111-8111-111111111111';

@@ -9,7 +9,7 @@ module.exports = {
   ...require('./ui/jest.config.cjs'),
   rootDir: '..',
   testMatch: ['<rootDir>/tests/**/*.test.{ts,tsx}'],
-  collectCoverageFrom: ['{app,components,hooks,services,utils}/**/*.{ts,tsx}'],
+  collectCoverageFrom: ['{app,components,context,hooks,services,utils}/**/*.{ts,tsx}'],
   coverageDirectory: '<rootDir>/coverage/all',
   coverageThreshold: {
     './app/': coverageThreshold,

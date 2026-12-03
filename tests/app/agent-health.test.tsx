@@ -3,7 +3,7 @@ import AgentHealthScreen from '@/app/agent-health';
 import { useAgentHealth } from '@/hooks/use-agent-health';
 import { useAppTheme } from '@/context/theme-context';
 import { normalizeAgentHealth } from '@/utils/agent-health';
-import { hostHealthPayload } from '../ui/agent-health-fixtures';
+import { hostHealthPayload } from '../fixtures/ui/agent-health-fixtures';
 
 jest.mock('@/components/health/server-management-card', () => ({ ServerManagementCard: () => null }));
 const mockBack = jest.fn();

@@ -8,7 +8,7 @@ import { usePortfolioCalendarOwnership } from '@/hooks/use-portfolio-calendar-ow
 import { useWatchlistMembership } from '@/hooks/use-watchlist-membership';
 import { exportEventsToAppleCalendar, isAppleCalendarSupported, openAppleCalendar } from '@/services/calendar/apple-calendar-service';
 import { formatDateKey } from '@/utils/calendar-utils';
-import { assetId, earnings, economic } from '../ui/fixtures';
+import { assetId, earnings, economic } from '../fixtures/ui/fixtures';
 
 jest.mock('@/hooks/use-notification-preferences', () => ({ useNotificationPreferences: jest.fn() }));
 jest.mock('expo-router', () => ({ useLocalSearchParams: jest.fn(() => ({})) }));

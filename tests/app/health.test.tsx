@@ -6,7 +6,7 @@ import SystemHealthScreen from '@/app/system-health';
 import { useSupabaseHealth } from '@/hooks/use-supabase-health';
 import { useSystemHealth } from '@/hooks/use-system-health';
 import { evaluateOverallHealth, groupJobsIntoSections, normalizeSystemHealthResponse } from '@/utils/system-health-formatters';
-import { date } from '../ui/fixtures';
+import { date } from '../fixtures/ui/fixtures';
 
 const mockBack = jest.fn();
 jest.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: jest.fn(() => 'light') }));

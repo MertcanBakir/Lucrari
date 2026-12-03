@@ -1,6 +1,6 @@
 module.exports = {
   rootDir: '..',
   preset: 'jest-expo',
-  testMatch: ['<rootDir>/tests/*.test.ts'],
-  setupFilesAfterEnv: ['<rootDir>/tests/setup-file-system.ts', '<rootDir>/tests/setup-network.ts'],
+  testMatch: ['<rootDir>/tests/{services,utils}/**/*.test.ts'],
+  setupFilesAfterEnv: ['<rootDir>/tests/setup/setup-file-system.ts', '<rootDir>/tests/setup/setup-network.ts', '<rootDir>/tests/setup/logger.ts'],
 };

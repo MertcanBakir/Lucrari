@@ -43,21 +43,21 @@ import {
   formatJobMessageCode,
   formatDurationSeconds,
   formatSystemHealthDateTime,
-} from '../utils/system-health-formatters';
+} from '../../utils/system-health-formatters';
 import {
   fetchSystemHealth,
   clearSystemHealthCache,
   subscribeSystemHealth,
   getSystemHealthCacheSnapshot,
   SYSTEM_HEALTH_CACHE_TTL_MS,
-} from '../services/system-health/system-health-service';
+} from '../../services/system-health/system-health-service';
 import {
   setSupabaseClientForTesting,
   resetSupabaseClientForTesting,
-} from '../services/supabase/client';
-import { resetAuthLock } from '../services/auth/auth-service';
-import { ICON_MAPPING } from '../constants/icon-mapping';
-import type { NormalizedJobHealthItem } from '../types/system-health';
+} from '../../services/supabase/client';
+import { resetAuthLock } from '../../services/auth/auth-service';
+import { ICON_MAPPING } from '../../constants/icon-mapping';
+import type { NormalizedJobHealthItem } from '../../types/system-health';
 
 describe('System and Data Health Comprehensive Test Suite', () => {
   const sampleValidRpcData = EXPECTED_JOBS_CATALOG.map((job) => ({

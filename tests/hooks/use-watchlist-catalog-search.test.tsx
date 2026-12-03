@@ -1,8 +1,8 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { useWatchlistCatalogSearch } from '@/hooks/use-watchlist-catalog-search';
 import { searchInstrumentsDetailed } from '@/services/portfolio/instrument-service';
-import { deferred } from '../helpers/deferred';
-import { assetId, date, watched } from '../ui/fixtures';
+import { deferred } from '../fixtures/helpers/deferred';
+import { assetId, date, watched } from '../fixtures/ui/fixtures';
 
 jest.mock('@/services/portfolio/instrument-service', () => ({ searchInstrumentsDetailed: jest.fn() }));
 

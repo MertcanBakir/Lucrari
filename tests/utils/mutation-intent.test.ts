@@ -2,7 +2,7 @@
 
 import { describe, it } from '@jest/globals';
 import assert from 'node:assert/strict';
-import { getOrCreateMutationIntent, createResetIntent } from '../utils/mutation-intent';
+import { getOrCreateMutationIntent, createResetIntent } from '../../utils/mutation-intent';
 
 describe('Mutation Intent & Retry Idempotency', () => {
   let uuidCounter = 0;

@@ -7,7 +7,7 @@ import {
   formatPercentage,
   formatDateTime,
   EMPTY_VALUE_PLACEHOLDER,
-} from '../utils/financial-formatters';
+} from '../../utils/financial-formatters';
 
 describe('Financial Formatters & Standards', () => {
   it('should format latency correctly', () => {

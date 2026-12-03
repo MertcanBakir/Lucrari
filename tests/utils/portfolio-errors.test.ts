@@ -13,9 +13,9 @@ import {
   isRetryablePortfolioTransportError,
   createPortfolioOperationError,
   PortfolioOperationError,
-} from '../utils/portfolio-errors';
-import { resetMyInvestments } from '../services/portfolio/portfolio-service';
-import { getSupabaseClient } from '../services/supabase/client';
+} from '../../utils/portfolio-errors';
+import { resetMyInvestments } from '../../services/portfolio/portfolio-service';
+import { getSupabaseClient } from '../../services/supabase/client';
 
 describe('Portfolio Error Formatter & Classifier', () => {
   it('should format domain-specific PostgreSQL RPC errors into localized Turkish', () => {

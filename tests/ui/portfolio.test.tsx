@@ -1,5 +1,5 @@
 import { dismissFeedback, getFeedbackSnapshot } from '@/services/feedback/feedback-service';
-import { deferred } from '../helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 import { useAppTheme } from '@/context/theme-context';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert, FlatList, Platform } from 'react-native';
@@ -14,7 +14,7 @@ import { PositionTradeModal } from '@/components/portfolio/position-trade-modal'
 import { TransactionModal } from '@/components/portfolio/transaction-modal';
 import { searchInstrumentsDetailed } from '@/services/portfolio/instrument-service';
 import { calculateAllocationItems, calculatePortfolioStats } from '@/utils/financial-math';
-import { assetId, date, position } from './fixtures';
+import { assetId, date, position } from '../fixtures/ui/fixtures';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));

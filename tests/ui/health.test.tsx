@@ -12,7 +12,7 @@ import { useSupabaseHealth } from '@/hooks/use-supabase-health';
 import { useSystemHealth } from '@/hooks/use-system-health';
 import type { SupabaseHealthReport } from '@/types/health';
 import { evaluateOverallHealth, normalizeSystemHealthResponse } from '@/utils/system-health-formatters';
-import { date } from './fixtures';
+import { date } from '../fixtures/ui/fixtures';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));

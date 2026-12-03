@@ -6,7 +6,7 @@ import { useAuth } from '@/context/auth-context';
 import { useNotificationLifecycle, useNotificationDevice } from '@/hooks/use-notifications';
 import { registerNotificationDevice, pauseAndUnregisterDevice, resumeNotificationRegistration, supportsPush } from '@/services/notifications/device-service';
 import { withAccountTransition } from '@/services/auth/account-transition';
-import { deferred } from '../helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 
 jest.mock('@/context/auth-context', () => ({ useAuth: jest.fn() }));
 jest.mock('expo-router', () => ({ useRouter: jest.fn(), useRootNavigationState: jest.fn() }));

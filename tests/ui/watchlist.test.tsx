@@ -1,5 +1,5 @@
 import { useAppTheme } from '@/context/theme-context';
-import { deferred } from '../helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 import { FlatList, Platform } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { HomeWatchlistSection } from '@/components/watchlist/home-watchlist-section';
@@ -8,7 +8,7 @@ import { WatchlistSearchModal } from '@/components/watchlist/watchlist-search-mo
 import { useWatchlist } from '@/hooks/use-watchlist';
 import { searchInstrumentsDetailed } from '@/services/portfolio/instrument-service';
 import { resolveWatchlistViewState } from '@/utils/watchlist-view-state';
-import { assetId, date, watched } from './fixtures';
+import { assetId, date, watched } from '../fixtures/ui/fixtures';
 
 jest.mock('@/hooks/use-watchlist', () => ({ useWatchlist: jest.fn() }));
 jest.mock('@/services/portfolio/instrument-service', () => ({ searchInstrumentsDetailed: jest.fn() }));

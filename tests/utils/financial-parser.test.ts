@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import {
   parseFinancialNumber,
   calculateTradeTotal,
-} from '../utils/financial-parser';
+} from '../../utils/financial-parser';
 
 describe('Financial Number Parser & Validator', () => {
   describe('Turkish Decimal Format', () => {

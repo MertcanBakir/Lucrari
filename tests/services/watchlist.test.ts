@@ -54,7 +54,7 @@ import {
   normalizeWatchlistPage,
   normalizeSetWatchlistItemRpcResult,
   isValidIsoTimestampWithTimezone,
-} from '../types/watchlist';
+} from '../../types/watchlist';
 import {
   fetchWatchlistPage,
   fetchAllWatchedInstrumentIds,
@@ -65,7 +65,7 @@ import {
   getWatchlistMembershipSnapshot,
   subscribeWatchlistChanges,
   MAX_MEMBERSHIP_ATTEMPTS,
-} from '../services/watchlist/watchlist-service';
+} from '../../services/watchlist/watchlist-service';
 import {
   enqueueWatchlistMutation,
   clearMutationQueue,
@@ -73,45 +73,45 @@ import {
   getActiveMutationCount,
   getMutationQueueSnapshotForTesting,
   getMutationQueueSizeForTesting,
-} from '../utils/watchlist-mutation-queue';
+} from '../../utils/watchlist-mutation-queue';
 import {
   createInitialSearchState,
   startSearchQueryOrCategory,
   startSearchLoadMore,
   applySearchSuccess,
-} from '../utils/watchlist-search-controller';
+} from '../../utils/watchlist-search-controller';
 import {
   resolveWatchlistViewState,
   formatPaginationRangeText,
   resolveUserScopedWatchlistState,
   resolveUserScopedMembershipState,
   shouldAcceptWatchlistResult,
-} from '../utils/watchlist-view-state';
+} from '../../utils/watchlist-view-state';
 import {
   isWatchlistPageOutOfRangeError,
   WatchlistOperationError,
   WATCHLIST_PAGE_OUT_OF_RANGE,
   formatWatchlistRpcError,
-} from '../utils/watchlist-errors';
+} from '../../utils/watchlist-errors';
 import {
   shouldCaptureSwipeGesture,
   resolveSwipeReleaseAction,
   computeSwipeOffset,
   swipeRowReducer,
   type SwipeRowEvent,
-} from '../utils/watchlist-swipe-helper';
+} from '../../utils/watchlist-swipe-helper';
 import {
   createToggleWatchlistSuccessResult,
   createToggleWatchlistErrorResult,
   type ToggleWatchlistActionResult,
   type SetWatchlistItemResult,
-} from '../types/watchlist';
+} from '../../types/watchlist';
 import {
   setSupabaseClientForTesting,
   resetSupabaseClientForTesting,
-} from '../services/supabase/client';
-import { resetAuthLock } from '../services/auth/auth-service';
-import type { InstrumentWithPrice } from '../services/portfolio/instrument-service';
+} from '../../services/supabase/client';
+import { resetAuthLock } from '../../services/auth/auth-service';
+import type { InstrumentWithPrice } from '../../services/portfolio/instrument-service';
 
 describe('Watchlist Comprehensive Test Suite', () => {
   beforeEach(() => {

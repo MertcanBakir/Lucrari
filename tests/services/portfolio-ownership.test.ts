@@ -1,7 +1,7 @@
 import { ensureAnonymousSession } from '@/services/auth/auth-service';
 import { clearOwnershipCache, fetchOwnedPositions, getOwnershipCacheSnapshot, subscribeOwnershipChanges } from '@/services/portfolio/portfolio-ownership-service';
 import { ensureDefaultPortfolio, fetchPortfolioPositions, subscribePortfolioChanges } from '@/services/portfolio/portfolio-service';
-import { deferred } from './helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 
 jest.mock('@/services/auth/auth-service', () => ({ ensureAnonymousSession: jest.fn() }));
 jest.mock('@/services/portfolio/portfolio-service', () => ({

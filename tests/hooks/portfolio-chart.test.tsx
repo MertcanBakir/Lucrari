@@ -3,7 +3,7 @@ import { useAuth } from '@/context/auth-context';
 import { clearPortfolioChartCache, usePortfolioChart } from '@/hooks/use-portfolio-chart';
 import { fetchPortfolioChart, refreshPortfolioChartSnapshot } from '@/services/portfolio/portfolio-chart-service';
 import { ensureDefaultPortfolio } from '@/services/portfolio/portfolio-service';
-import { deferred } from '../helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 import type { ChartQuery, PortfolioChartPoint } from '@/types/portfolio-chart';
 
 jest.mock('@/context/auth-context', () => ({ useAuth: jest.fn() }));

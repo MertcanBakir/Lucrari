@@ -5,8 +5,8 @@ import {
   formatEventTime,
   fetchMonthlyCalendarEvents,
   clearCalendarCache,
-} from '../services/calendar/calendar-service';
-import { getSupabaseClient } from '../services/supabase/client';
+} from '../../services/calendar/calendar-service';
+import { getSupabaseClient } from '../../services/supabase/client';
 
 describe('Calendar Service & Event Formatting', () => {
   beforeEach(() => {

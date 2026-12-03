@@ -4,7 +4,7 @@ import {
   validateSupabaseConfig,
   validateClientKey,
   maskKey,
-} from '../services/supabase/config';
+} from '../../services/supabase/config';
 
 // Helper to create simple mock JWT with specified role
 function createMockJwt(role: string): string {

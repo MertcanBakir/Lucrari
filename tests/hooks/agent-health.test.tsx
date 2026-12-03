@@ -5,8 +5,8 @@ import { useAgentHealth } from '@/hooks/use-agent-health';
 import { AnalysisApiError, checkAnalysisHealth, fetchAgentHealth } from '@/services/analysis/analysis-service';
 import { requestServerManagement } from '@/services/analysis/server-management-service';
 import { normalizeAgentHealth } from '@/utils/agent-health';
-import { hostHealthPayload } from '../ui/agent-health-fixtures';
-import { deferred } from '../helpers/deferred';
+import { hostHealthPayload } from '../fixtures/ui/agent-health-fixtures';
+import { deferred } from '../fixtures/helpers/deferred';
 
 jest.mock('react-native/Libraries/AppState/AppState', () => ({
   __esModule: true,

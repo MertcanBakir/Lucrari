@@ -1,5 +1,5 @@
 import { useAppTheme } from '@/context/theme-context';
-import { deferred } from '../helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert, Linking, Platform, TouchableOpacity } from 'react-native';
 import type { AlertButton } from 'react-native';
@@ -8,7 +8,7 @@ import { DayEventsList } from '@/components/calendar/day-events-list';
 import { EventDetailModal } from '@/components/calendar/event-detail-modal';
 import { MonthlyCalendar } from '@/components/calendar/monthly-calendar';
 import { exportEventsToAppleCalendar, isAppleCalendarSupported, openAppleCalendar } from '@/services/calendar/apple-calendar-service';
-import { earnings, economic } from './fixtures';
+import { earnings, economic } from '../fixtures/ui/fixtures';
 
 jest.mock('@/services/calendar/apple-calendar-service', () => ({
   exportEventsToAppleCalendar: jest.fn(),

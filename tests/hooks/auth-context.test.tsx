@@ -6,7 +6,7 @@ import { ensureAnonymousSession, onAuthStateChange } from '@/services/auth/auth-
 import { getSupabaseClient } from '@/services/supabase/client';
 import { setOfflineCacheOwner } from '@/services/offline-cache';
 import { useNetworkStatus } from '@/context/network-context';
-import { deferred } from '../helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 
 jest.mock('@/services/auth/auth-service', () => ({ rememberUser: jest.fn(), ensureAnonymousSession: jest.fn(), onAuthStateChange: jest.fn(), sanitizeAuthError: (error: Error) => error.message }));
 jest.mock('@/services/offline-cache', () => ({ setOfflineCacheOwner: jest.fn().mockResolvedValue(undefined) }));
