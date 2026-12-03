@@ -21,6 +21,17 @@ import { useAuth } from '@/context/auth-context';
 import { useAppTheme } from '@/context/theme-context';
 import { useAnalysis } from '@/hooks/use-analysis';
 import type { AnalysisRecord } from '@/types/analysis';
+import { formatDateTime } from '@/utils/financial-formatters';
+
+const availabilityMessages = {
+  checking: 'Sunucu durumu kontrol ediliyor…',
+  stopped: 'Sunucu kapalı. Analiz geçmişini görmek için sunucuyu Menü’den başlatın.',
+  pending: 'Sunucu açılıyor. API hazır olduğunda analizler yüklenecek.',
+  stopping: 'Sunucu kapanıyor. Analiz istekleri durduruldu.',
+  unreachable: 'API’ye henüz ulaşılamıyor. Sunucu durumunu yeniden kontrol edin.',
+  error: 'Sunucu durumu alınamadı. Yeniden deneyin.',
+  unauthorized: 'Sunucu durumunu kontrol etmek için oturumunuzu yenileyin.',
+};
 
 export default function AgentScreen() {
   const { user } = useAuth();
@@ -35,8 +46,16 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
   const [isAccountVisible, setIsAccountVisible] = useState(false);
   const [isCatalogExpanded, setIsCatalogExpanded] = useState(false);
   const analysis = useAnalysis();
+  const apiReady = analysis.availability.ready;
+  const availabilityStatus = analysis.availability.status;
+  const refreshAvailability = analysis.availability.refresh;
   const { items: connectionItems, error: connectionError, isLoading: connectionsLoading, refresh: refreshConnections } = analysis.connections;
   const needsRegisteredAccount = isGuest && analysis.isAccessDenied;
+  const showingCachedReports = !apiReady && analysis.isAuthenticated && analysis.cachedReports.items.length > 0;
+  const lastSyncLabel = analysis.cachedReports.lastSyncedAt
+    ? formatDateTime(analysis.cachedReports.lastSyncedAt)
+    : '—';
+  const displayedHistory = apiReady ? analysis.history : analysis.cachedReports.items.map((item) => item.record);
 
   const isRefreshing = analysis.isHistoryRefreshing || analysis.isProvidersLoading;
   const apiProviders = useMemo(() => analysis.providers?.providers.filter(
@@ -48,7 +67,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
   ], [analysis.modelSelection, apiProviders]);
   const modelCount = useMemo(() => catalog.reduce((total, provider) => total + provider.modelOptions.length, 0), [catalog]);
   const canCreate =
-    analysis.isAuthenticated &&
+    apiReady && analysis.isAuthenticated &&
     (analysis.canRetryStart || (
       !analysis.isProvidersLoading && !analysis.providersError &&
       (analysis.modelSelection !== null ||
@@ -81,6 +100,17 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
         </TouchableOpacity>
       </View>
 
+      {analysis.isAuthReady && analysis.isAuthenticated && !apiReady && (
+        <View accessibilityRole="alert" style={[styles.alertCard, { backgroundColor: theme.surface, borderColor: theme.borderSubtle }]}>
+          <Text style={[styles.alertText, { color: theme.textSecondary }]}>
+            {availabilityMessages[availabilityStatus === 'ready' ? 'checking' : availabilityStatus]}
+          </Text>
+          <TouchableOpacity accessibilityRole="button" onPress={refreshAvailability}>
+            <Text style={[styles.retryText, { color: theme.tint }]}>Sunucu durumunu yenile</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {needsRegisteredAccount && (
         <View style={[styles.alertCard, { backgroundColor: theme.surface, borderColor: theme.borderSubtle }]}>
           <Text style={[styles.introTitle, { color: theme.text }]}>Agent için hesabınla giriş yap</Text>
@@ -93,7 +123,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
         </View>
       )}
 
-      {analysis.isAuthenticated && analysis.providersError && !needsRegisteredAccount && (
+      {apiReady && analysis.isAuthenticated && analysis.providersError && !needsRegisteredAccount && (
         <View accessibilityRole="alert" style={[styles.alertCard, { backgroundColor: theme.warningBg, borderColor: theme.warningBorder }]}>
           <Text style={[styles.alertText, { color: theme.textSecondary }]}>{analysis.providersError}</Text>
           <TouchableOpacity accessibilityRole="button" onPress={analysis.refreshProviders}>
@@ -102,7 +132,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
         </View>
       )}
 
-      {analysis.isAuthenticated && !analysis.isAccessDenied && (
+      {apiReady && analysis.isAuthenticated && !analysis.isAccessDenied && (
         <TouchableOpacity
           accessibilityRole="button"
           onPress={() => {
@@ -125,7 +155,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
         </TouchableOpacity>
       )}
 
-      {modelCount > 0 && !analysis.isProvidersLoading && (
+      {apiReady && modelCount > 0 && !analysis.isProvidersLoading && (
         <View style={[styles.modelCard, { backgroundColor: theme.backgroundSecondary, borderColor: theme.borderSubtle }]}>
           <TouchableOpacity
             accessibilityRole="button"
@@ -178,7 +208,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
         </View>
       )}
 
-      {analysis.historyError && analysis.history.length > 0 && (
+      {apiReady && analysis.historyError && analysis.history.length > 0 && (
         <View accessibilityRole="alert" style={[styles.alertCard, { backgroundColor: theme.warningBg, borderColor: theme.warningBorder }]}>
           <Text style={[styles.alertText, { color: theme.textSecondary }]}>{analysis.historyError}</Text>
           <TouchableOpacity accessibilityRole="button" onPress={analysis.refreshDashboard}>
@@ -189,23 +219,32 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
 
       <View style={styles.sectionHeading}>
         <View>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>Analiz Geçmişi</Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>{showingCachedReports ? 'Kaydedilmiş raporlar' : 'Analiz Geçmişi'}</Text>
           <Text style={[styles.sectionSubtitle, { color: theme.textMuted }]}>
-            {analysis.historyTotalCount === null ? 'Geçmiş ve devam eden raporlar' : `${analysis.historyTotalCount} analiz`}
+            {!apiReady ? (showingCachedReports
+                ? `Son eşitleme ${lastSyncLabel}`
+                : 'Sunucu hazır olduğunda geçmiş yüklenecek')
+              : analysis.historyTotalCount === null ? 'Geçmiş ve devam eden raporlar' : `${analysis.historyTotalCount} analiz`}
           </Text>
         </View>
       </View>
     </View>
   ), [
-    theme, canCreate, needsRegisteredAccount, modelCount, isCatalogExpanded, catalog,
+    theme, apiReady, availabilityStatus, refreshAvailability, canCreate, needsRegisteredAccount, modelCount, isCatalogExpanded, catalog,
     analysis.userId, analysis.isAuthenticated, analysis.isAccessDenied, analysis.providersError,
     analysis.refreshProviders, refreshConnections, connectionItems.length,
     connectionsLoading, connectionError, analysis.isProvidersLoading,
     analysis.isAuthReady, analysis.retryAuth, analysis.historyError, analysis.history,
-    analysis.refreshDashboard, analysis.historyTotalCount,
+    analysis.refreshDashboard, analysis.historyTotalCount, showingCachedReports, lastSyncLabel,
   ]);
 
   const renderEmpty = () => {
+    if (!apiReady && analysis.isAuthenticated && !showingCachedReports) return (
+      <View style={[styles.emptyCard, { backgroundColor: theme.surface, borderColor: theme.borderSubtle }]}>
+        <Text style={[styles.emptyTitle, { color: theme.text }]}>Kaydedilmiş rapor yok</Text>
+        <Text style={[styles.emptyText, { color: theme.textSecondary }]}>Sunucu açıldığında son raporlar otomatik kaydedilecek.</Text>
+      </View>
+    );
     if (analysis.isAccessDenied) return null;
     if (!analysis.isAuthReady || !analysis.isAuthenticated || analysis.isHistoryLoading) {
       return analysis.isHistoryLoading ? (
@@ -245,6 +284,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
   };
 
   const renderFooter = () => {
+    if (!apiReady) return null;
     if (analysis.isLoadingMore) return <ActivityIndicator style={styles.footer} color={theme.tint} />;
     if (analysis.loadMoreError) {
       return (
@@ -262,7 +302,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
       <FlatList<AnalysisRecord>
-        data={analysis.history}
+        data={displayedHistory}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => <AnalysisHistoryCard item={item} onPress={() => analysis.openAnalysis(item)} />}
         ListHeaderComponent={renderHeader}
@@ -270,7 +310,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
         ListFooterComponent={renderFooter}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={analysis.refreshDashboard} tintColor={theme.tint} />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={apiReady ? analysis.refreshDashboard : refreshAvailability} tintColor={theme.tint} />}
         onEndReached={() => {
           if (analysis.hasMoreHistory) analysis.loadMoreHistory();
         }}
@@ -280,7 +320,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
 
       <AnalysisCreateModal
         key={analysis.userId}
-        visible={analysis.isAuthenticated && createOwner !== null && createOwner === analysis.userId}
+        visible={apiReady && analysis.isAuthenticated && createOwner !== null && createOwner === analysis.userId}
         modelSelection={analysis.modelSelection}
         apiProviders={apiProviders}
         connections={analysis.connections}
@@ -296,7 +336,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
         onClearStartError={analysis.clearStartError}
       />
 
-      {analysis.isAuthenticated && !analysis.isAccessDenied && connectionsOwner !== null && connectionsOwner === analysis.userId && (
+      {apiReady && analysis.isAuthenticated && !analysis.isAccessDenied && connectionsOwner !== null && connectionsOwner === analysis.userId && (
         <AnalysisConnectionsModal
           providers={apiProviders}
           isProvidersLoading={analysis.isProvidersLoading}
@@ -315,7 +355,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
         isLoading={analysis.isSelectedLoading}
         error={analysis.selectedError}
         onClose={analysis.closeAnalysis}
-        onRefresh={analysis.refreshSelected}
+        onRefresh={apiReady ? analysis.refreshSelected : undefined}
       />
     </SafeAreaView>
   );

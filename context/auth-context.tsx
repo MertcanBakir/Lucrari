@@ -15,9 +15,18 @@ import {
   ensureAnonymousSession,
   onAuthStateChange,
   sanitizeAuthError,
+  rememberUser,
 } from '@/services/auth/auth-service';
 import { resetMyInvestments } from '@/services/portfolio/portfolio-service';
 import { getSupabaseClient } from '@/services/supabase/client';
+import { useNetworkStatus } from '@/context/network-context';
+import { setOfflineCacheOwner } from '@/services/offline-cache';
+import { clearAnalysisReportCache } from '@/services/analysis/analysis-report-cache';
+import { clearCalendarCache } from '@/services/calendar/calendar-service';
+import { clearPortfolioActivityCache } from '@/services/portfolio/portfolio-activity-service';
+import { clearPortfolioChartCache } from '@/hooks/use-portfolio-chart';
+import { clearWatchlistCache } from '@/services/watchlist/watchlist-service';
+import { clearOwnershipCache } from '@/services/portfolio/portfolio-ownership-service';
 import { createScopedLogger } from '@/utils/logger';
 
 const log = createScopedLogger('AuthContext');
@@ -37,6 +46,11 @@ export interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const { isOffline } = useNetworkStatus();
+  const isOfflineRef = useRef(isOffline);
+  isOfflineRef.current = isOffline;
+  const previousUserRef = useRef<string | null>(null);
+  const offlineIdentityRef = useRef(false);
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isAuthReady, setIsAuthReady] = useState<boolean>(false);
@@ -54,7 +68,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const result = await ensureAnonymousSession({ forceNew });
 
       if (!isMountedRef.current) return;
+      // Child data effects may run before the provider's owner-change effect.
+      // Make the cache available before publishing auth readiness.
+      await setOfflineCacheOwner(result.user?.id ?? null);
+      if (!isMountedRef.current) return;
+      offlineIdentityRef.current = Boolean(result.user && !result.session && result.error);
 
+      if (result.user) {
+        setUser(result.user);
+        setSession(result.session);
+      }
       if (result.error) {
         setError(result.error);
         log.warn('auth.bootstrap.failed', {
@@ -97,6 +120,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         message: 'Auth state changed.',
         context: { event, hasSession: Boolean(newSession) }
       });
+      if (event === 'INITIAL_SESSION' && !newSession && (isOfflineRef.current || offlineIdentityRef.current)) return;
+      if (newSession || event === 'SIGNED_OUT') offlineIdentityRef.current = false;
+      if (newSession?.user) void rememberUser(newSession.user.id);
+      if (event === 'SIGNED_OUT') void rememberUser(null);
       setSession(newSession);
       setUser(newSession?.user ?? null);
       if (newSession) {
@@ -124,6 +151,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       appStateSubscription.remove();
     };
   }, [bootstrapAuth]);
+
+  useEffect(() => {
+    if (!isAuthReady) return;
+    const next = user?.id ?? null;
+    const previous = previousUserRef.current;
+    previousUserRef.current = next;
+    void setOfflineCacheOwner(next);
+    if (previous && previous !== next) {
+      void clearAnalysisReportCache();
+      clearWatchlistCache();
+      clearOwnershipCache();
+      clearCalendarCache();
+      clearPortfolioActivityCache();
+      clearPortfolioChartCache();
+    }
+  }, [isAuthReady, user?.id]);
 
   const retryAuth = useCallback(async () => {
     log.info('auth.retry.started', {

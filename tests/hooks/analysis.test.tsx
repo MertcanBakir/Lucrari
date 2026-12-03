@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '@/context/auth-context';
 import { useAnalysis } from '@/hooks/use-analysis';
 import { useAnalysisConnections } from '@/hooks/use-analysis-connections';
+import { useAnalysisAvailability } from '@/hooks/use-analysis-availability';
 import * as analysisService from '@/services/analysis/analysis-service';
 import type { AnalysisCreateInput, AnalysisHistoryResult, AnalysisProvidersResult, AnalysisRecord } from '@/types/analysis';
 import { analysis, date, report } from '../ui/fixtures';
@@ -14,6 +15,7 @@ jest.mock('react-native', () => Object.create(jest.requireActual('react-native')
 }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockFocused }));
 jest.mock('@/context/auth-context', () => ({ useAuth: jest.fn() }));
+jest.mock('@/hooks/use-analysis-availability', () => ({ useAnalysisAvailability: jest.fn() }));
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(), setItem: jest.fn(), removeItem: jest.fn(),
 }));
@@ -54,6 +56,7 @@ const problem = (code: string, status: number, isRetryable: boolean) =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockFocused = false;
+  jest.mocked(useAnalysisAvailability).mockReturnValue({ status: 'ready', ready: true, refresh: jest.fn() });
   setUser('account-a');
   storage.getItem.mockReset().mockResolvedValue(null);
   service.fetchAnalysisHistory.mockReset().mockResolvedValue(historyPage());
@@ -62,6 +65,71 @@ beforeEach(() => {
   service.fetchAnalysisReport.mockReset().mockResolvedValue(report);
   service.startAnalysis.mockReset().mockResolvedValue(running);
   service.fetchAnalysisConnections.mockReset().mockResolvedValue([connection]);
+});
+
+it('sends no analysis requests while EC2 is stopped and loads after readiness', async () => {
+  const availability = jest.mocked(useAnalysisAvailability);
+  availability.mockReturnValue({ status: 'stopped', ready: false, refresh: jest.fn() });
+  const hook = renderHook(() => useAnalysis());
+  await act(async () => {});
+  expect(service.fetchAnalysisHistory).not.toHaveBeenCalled();
+  expect(service.fetchAnalysisProviders).not.toHaveBeenCalled();
+  expect(service.fetchAnalysisConnections).not.toHaveBeenCalled();
+  await act(async () => {
+    await hook.result.current.refreshDashboard();
+    await hook.result.current.loadMoreHistory();
+    await hook.result.current.openAnalysis(analysis);
+    expect(await hook.result.current.startNewAnalysis(input)).toBe(false);
+  });
+  expect(service.fetchAnalysisStatus).not.toHaveBeenCalled();
+  expect(service.startAnalysis).not.toHaveBeenCalled();
+
+  availability.mockReturnValue({ status: 'ready', ready: true, refresh: jest.fn() });
+  hook.rerender(undefined);
+  await waitFor(() => expect(service.fetchAnalysisHistory).toHaveBeenCalledTimes(1));
+  expect(service.fetchAnalysisProviders).toHaveBeenCalledTimes(1);
+});
+
+it('downloads recent reports automatically when the Agent tab is focused', async () => {
+  mockFocused = true;
+  const stored = new Map<string, string>();
+  storage.getItem.mockImplementation(async (key) => stored.get(key) ?? null);
+  storage.setItem.mockImplementation(async (key, value) => { stored.set(key, value); });
+  storage.removeItem.mockImplementation(async (key) => { stored.delete(key); });
+  const third = { ...analysis, id: 'third-analysis', ticker: 'MSFT' };
+  service.fetchAnalysisHistory.mockResolvedValue(historyPage([analysis, second, third]));
+  const hook = renderHook(() => useAnalysis());
+  await waitFor(() => expect(service.fetchAnalysisReport).toHaveBeenCalledTimes(3));
+  expect(service.fetchAnalysisReport.mock.calls.map(([id]) => id)).toEqual([analysis.id, second.id, third.id]);
+  const signals = service.fetchAnalysisReport.mock.calls.map(([, signal]) => signal);
+  expect(signals[1]).toBe(signals[0]);
+  expect(signals[2]).toBe(signals[0]);
+  expect(signals[0]?.aborted).toBe(false);
+  hook.unmount();
+});
+
+it('does not sync reports after the API denies access', async () => {
+  mockFocused = true;
+  service.fetchAnalysisProviders.mockRejectedValue(problem('FORBIDDEN', 403, false));
+  service.fetchAnalysisHistory.mockResolvedValue(historyPage([analysis]));
+  const hook = renderHook(() => useAnalysis());
+  await waitFor(() => expect(hook.result.current.isAccessDenied).toBe(true));
+  expect(service.fetchAnalysisReport).not.toHaveBeenCalled();
+  hook.unmount();
+});
+
+it('aborts an in-flight history read when the server becomes unavailable', async () => {
+  const pending = deferred<AnalysisHistoryResult>();
+  service.fetchAnalysisHistory.mockReturnValueOnce(pending.promise);
+  const availability = jest.mocked(useAnalysisAvailability);
+  const hook = renderHook(() => useAnalysis());
+  await waitFor(() => expect(service.fetchAnalysisHistory).toHaveBeenCalledTimes(1));
+  const signal = service.fetchAnalysisHistory.mock.calls[0][2];
+  availability.mockReturnValue({ status: 'stopped', ready: false, refresh: jest.fn() });
+  hook.rerender(undefined);
+  expect(signal?.aborted).toBe(true);
+  await act(async () => pending.resolve(historyPage([analysis])));
+  expect(hook.result.current.history).toEqual([]);
 });
 afterEach(() => {
   jest.useRealTimers();
@@ -73,9 +141,11 @@ it('runs connection changes for the current account and scopes late results on a
   service.fetchAnalysisConnections.mockReturnValueOnce(pending.promise);
   const hook = renderHook(({ owner }: { owner: string }) => useAnalysisConnections(owner, true), { initialProps: { owner: 'account-a' } });
   expect(hook.result.current.isLoading).toBe(true);
+  const firstSignal = service.fetchAnalysisConnections.mock.calls[0][1];
   await act(() => hook.result.current.refresh());
   expect(service.fetchAnalysisConnections).toHaveBeenCalledTimes(1);
   hook.rerender({ owner: 'account-b' });
+  expect(firstSignal?.aborted).toBe(true);
   await waitFor(() => expect(hook.result.current.items).toEqual([connection]));
   await act(async () => pending.resolve([{ ...connection, id: 'private' }]));
   expect(hook.result.current.items).toEqual([connection]);
@@ -100,7 +170,7 @@ it('loads catalog and history, retries missing pages and deduplicates results', 
   await act(() => hook.result.current.loadMoreHistory());
   expect(hook.result.current.loadMoreError).toMatch(/tamamlanamadı/);
   await act(() => hook.result.current.loadMoreHistory());
-  expect(service.fetchAnalysisHistory).toHaveBeenLastCalledWith(20, 1);
+  expect(service.fetchAnalysisHistory).toHaveBeenLastCalledWith(20, 1, expect.anything());
   expect(hook.result.current.history).toEqual([analysis, second]);
   await act(() => hook.result.current.loadMoreHistory());
   expect(service.fetchAnalysisHistory).toHaveBeenCalledTimes(3);
@@ -141,11 +211,11 @@ it('refreshes revoked models and connections without retrying those requests', a
   service.startAnalysis.mockRejectedValueOnce(problem('MODEL_NOT_ALLOWED', 422, false));
   await act(() => hook.result.current.startNewAnalysis(input).then(() => {}));
   expect(hook.result.current.startError).toMatch(/Model erişiminiz değişti/);
-  expect(service.fetchAnalysisProviders).toHaveBeenLastCalledWith({ userId: 'account-a', forceRefresh: true });
+  expect(service.fetchAnalysisProviders).toHaveBeenLastCalledWith({ userId: 'account-a', forceRefresh: true, signal: expect.anything() });
   expect(hook.result.current.canRetryStart).toBe(false);
   service.startAnalysis.mockRejectedValueOnce(problem('CONNECTION_NOT_FOUND', 404, false));
   await act(() => hook.result.current.startNewAnalysis(input).then(() => {}));
-  expect(service.fetchAnalysisConnections).toHaveBeenCalledWith('account-a');
+  expect(service.fetchAnalysisConnections).toHaveBeenCalledWith('account-a', expect.anything());
   expect(hook.result.current.startError).toBe('CONNECTION_NOT_FOUND');
   setUser(null);
   hook.rerender(undefined);

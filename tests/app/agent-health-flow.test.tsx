@@ -32,7 +32,8 @@ it('sends no health requests from the menu or detail while stopped, including ma
   expect(screen.getByText('Sunucu kapalı')).toBeOnTheScreen(); menu.unmount();
   render(<AgentHealthScreen />); await act(async () => {});
   expect(management).toHaveBeenCalledTimes(2);
-  fireEvent.press(screen.getByLabelText('Agent durumunu yenile')); await act(async () => {});
+  expect(screen.queryByLabelText('Agent durumunu yenile')).toBeNull();
+  fireEvent.press(screen.getByText('Sunucu durumunu yenile')); await act(async () => {});
   await act(async () => jest.advanceTimersByTime(60_000));
   expect(management).toHaveBeenCalledTimes(3);
   expect(resources).not.toHaveBeenCalled(); expect(publicHealth).not.toHaveBeenCalled();

@@ -18,13 +18,12 @@ const online = {
 beforeEach(() => jest.clearAllMocks());
 afterEach(() => jest.mocked(useAppTheme).mockReturnValue({ colorScheme: 'light' } as ReturnType<typeof useAppTheme>));
 
-it('enables monitoring and provides manual refresh and back navigation', () => {
+it('enables monitoring and keeps back navigation without a header refresh button', () => {
   jest.mocked(useAgentHealth).mockReturnValue(online);
   render(<AgentHealthScreen />);
   expect(useAgentHealth).toHaveBeenCalledWith(true);
   expect(screen.getByText('Sunucu kaynakları')).toBeOnTheScreen();
-  fireEvent.press(screen.getByLabelText('Agent durumunu yenile'));
-  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(screen.queryByLabelText('Agent durumunu yenile')).toBeNull();
   fireEvent.press(screen.getByLabelText('Geri Dön'));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
@@ -36,10 +35,10 @@ it.each(['checking', 'unreachable', 'forbidden', 'unauthorized', 'error'] as con
   expect(screen.queryByRole('progressbar')).toBeNull();
 });
 
-it('shows a refreshing indicator and handles the public response in dark mode', () => {
+it('handles the public response in dark mode without a header refresh button', () => {
   jest.mocked(useAppTheme).mockReturnValue({ colorScheme: 'dark' } as ReturnType<typeof useAppTheme>);
   jest.mocked(useAgentHealth).mockReturnValue({ ...online, isRefreshing: true, report: null, checkedAt: null });
   render(<AgentHealthScreen />);
-  expect(screen.getByLabelText('Agent durumunu yenile')).toBeDisabled();
+  expect(screen.queryByLabelText('Agent durumunu yenile')).toBeNull();
   expect(screen.getByText(/Kaynak ölçümleri bu yanıtta bulunmuyor/)).toBeOnTheScreen();
 });

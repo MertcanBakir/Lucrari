@@ -23,6 +23,8 @@ import { haptics as Haptics } from '@/services/feedback/haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useNetworkStatus } from '@/context/network-context';
+import { formatDateTime } from '@/utils/financial-formatters';
 import { useWatchlist } from '@/hooks/use-watchlist';
 import { formatPaginationRangeText } from '@/utils/watchlist-view-state';
 import { swipeRowReducer } from '@/utils/watchlist-swipe-helper';
@@ -31,6 +33,7 @@ import { WatchlistRow } from './watchlist-row';
 import { WatchlistSearchModal } from './watchlist-search-modal';
 
 export function HomeWatchlistSection() {
+  const { isOffline } = useNetworkStatus();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const theme = Colors[isDark ? 'dark' : 'light'];
@@ -41,6 +44,7 @@ export function HomeWatchlistSection() {
 
   const {
     items,
+    lastSyncedAt,
     allItemsOnPage,
     totalCount,
     pageIndex,
@@ -91,6 +95,7 @@ export function HomeWatchlistSection() {
         // Fallback
       }
     }
+    if (isOffline) { setActionError('İzleme listesini değiştirmek için internet bağlantısı gerekli.'); return; }
     setIsSearchModalOpen(true);
   };
 
@@ -145,6 +150,7 @@ export function HomeWatchlistSection() {
   return (
     <View style={styles.wrapper}>
       {/* 1. Initial / Auth Loading Spinner */}
+      {isOffline && <Text style={{ color: theme.textSecondary, padding: 8 }}>Çevrimdışı: İzleme listesi salt okunur.{lastSyncedAt ? ` Son güncelleme: ${formatDateTime(lastSyncedAt)}` : ' Kayıtlı veri yok.'}</Text>}
       {viewState.showInitialSpinner && (
         <LoadingSkeleton label="İzleme listesi yükleniyor..." />
       )}

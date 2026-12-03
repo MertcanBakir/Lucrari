@@ -34,7 +34,7 @@ interface AnalysisDetailModalProps {
   isLoading: boolean;
   error: string | null;
   onClose: () => void;
-  onRefresh: () => Promise<void>;
+  onRefresh?: () => Promise<void>;
 }
 
 export function AnalysisDetailModal({
@@ -227,9 +227,9 @@ export function AnalysisDetailModal({
               {error && (
                 <View accessibilityRole="alert" style={[styles.errorCard, { backgroundColor: theme.negativeBg, borderColor: theme.negativeBorder }]}>
                   <Text style={[styles.noticeText, { color: theme.negative }]}>{error}</Text>
-                  <TouchableOpacity accessibilityRole="button" disabled={isLoading} onPress={onRefresh}>
+                  {onRefresh && <TouchableOpacity accessibilityRole="button" disabled={isLoading} onPress={onRefresh}>
                     <Text style={[styles.retryText, { color: theme.tint }]}>Tekrar Dene</Text>
-                  </TouchableOpacity>
+                  </TouchableOpacity>}
                 </View>
               )}
 
@@ -245,9 +245,9 @@ export function AnalysisDetailModal({
             !isLoading && !isActive && isSuccess && !error ? (
               <View style={[styles.errorCard, { backgroundColor: theme.warningBg, borderColor: theme.warningBorder }]}>
                 <Text style={[styles.noticeText, { color: theme.textSecondary }]}>Rapor bölümleri henüz alınamadı.</Text>
-                <TouchableOpacity accessibilityRole="button" onPress={onRefresh}>
+                {onRefresh && <TouchableOpacity accessibilityRole="button" onPress={onRefresh}>
                   <Text style={[styles.retryText, { color: theme.tint }]}>Yenile</Text>
-                </TouchableOpacity>
+                </TouchableOpacity>}
               </View>
             ) : null
           }

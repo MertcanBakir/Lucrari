@@ -60,6 +60,12 @@ EAS bulut build ortamında `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUB
 
 ---
 
+## Çevrimdışı çalışma
+
+`expo-network` (Expo SDK 54) bağlantı durumunu merkezi `NetworkProvider` ile izler; web üzerinde `navigator.onLine` olayları kullanılır. Açılışta oturum sorguları 5 saniyeyle sınırlıdır. İnternet yoksa daha önce güvenli depoya kaydedilmiş kullanıcı kimliğiyle uygulama açılır; ilk kurulumda kayıtlı kimlik yoksa veri boş ve oturum hatası görünür. Üstteki çevrimdışı banner bağlantı geri geldiğinde kaybolur ve eksik oturum yeniden denenir. Aktif sekmelerin veri hook'ları bağlantı geçişinde yeniden sorgular.
+
+Son başarılı sunucu yanıtları portföy (pozisyon, nakit, gerçekleşmiş kâr/zarar, kur), aylık takvim ve izleme listesinin sayfa/üyelik verileri için `AsyncStorage` içinde kullanıcı kimliğine göre tutulur. Analiz sekmesi son üç başarılı raporu cihaz dosyalarında tutar (web rapor önbelleği desteklenmez). Kaydedilmemiş sayfa, ay veya rapor için çevrimdışı veri üretilemez; çevrimdışı ekrandaki tarih en son başarılı kaydın zamanıdır. Bu veriler yalnızca okunur. Alış, satış, nakit ve izleme listesi değişiklikleri için internet gerekir. Tanılama ekranları çevrimdışıyken sunucu kontrolü başlatmaz. Hesap değişiminde ve çıkışta eski hesabın çevrimdışı kayıtları ve ilgili bellek önbellekleri temizlenir.
+
 ## 4. Test ve Doğrulama Komutları
 
 Projenin tip kontrolü, kodlama standartları ve test süiti aşağıdaki komutlarla çalıştırılır:
@@ -265,6 +271,8 @@ Menüdeki Supabase durumu, PostgREST erişimini `public.instruments` tablosundan
 
 ### Agent servisi ve sunucu kaynakları
 
+Agent sekmesi, EC2 erişilebilirken raporu olan son üç başarılı veya kısmi analizi otomatik olarak uygulamanın özel dosya alanına kaydeder. Sıralama bitiş zamanına göre yapılır; rapor ve liste kartı bilgileri birlikte saklanır. EC2 kapalıyken bu kayıtlar son eşitleme zamanı ile gösterilir ve analiz API'sine istek gönderilmez. Yeni kurulumda ilk çevrimiçi eşitlemeye kadar yerel rapor yoktur. Web hedefinde dosya önbelleği kullanılmaz. Hesaptan çıkınca veya hesap değişince kayıtlı raporlar temizlenir.
+
 Menüdeki **Agent servisi** kartı API ve kaynak durumunu gösterir. Kart `/agent-health` detay sayfasını açar. CPU yüzdesi, mantıksal çekirdek sayısı, örnekleme aralığı, bellek kullanımı (GiB), kullanılabilir bellek, kaynak örnekleme zamanı ve sistem çalışma süresi burada gösterilir.
 
 Detay ekranındaki **FinBot sunucusu** kartı, analiz sunucusundan bağımsız `EXPO_PUBLIC_SERVER_MANAGEMENT_API_URL` üzerinden `GET /status`, gövdesiz `POST /start` ve `POST /stop` çağrılarını yapar. Yönetim API’si EC2 kapalıyken de erişilebilir. Mevcut Supabase access tokenı gönderilir; AWS anahtarı kullanılmaz. Analiz, rapor ve `/healthz` istekleri mevcut `EXPO_PUBLIC_ANALYSIS_API_URL` adresinde kalır.
@@ -280,6 +288,8 @@ Detay ekranındaki **FinBot sunucusu** kartı, analiz sunucusundan bağımsız `
 Detay sorgusu mevcut Supabase oturumunun güncel access token'ıyla `GET /healthz` isteği yapar. Mevcut API istemcisi 401 yanıtında oturumu bir kez yeniler. Backend yalnız yapılandırılmış kişisel hesap sahibine detay verir. 403 yetki gereksinimi, geçersiz oturum ve bağlantı hatası ayrı gösterilir. Kaynak bilgisi olmayan eski/public sağlık yanıtları API erişimi olarak gösterilir.
 
 Menü ve detay ekranı önce yönetim API’sinden EC2 durumunu doğrular. `stopped`, `pending` ve `stopping` durumlarında analiz API’sine `/healthz` isteği gönderilmez. Yönetim durumu doğrulanamazsa son EC2 durumu korunur ve sağlık sorgusu yapılmaz. Yalnız `running` doğrulandıktan sonra menü public sağlık kontrolü, detay ekranı kaynak sağlık kontrolü yapar; kaynak yetkisi reddedilirse public sağlık ayrı doğrulanır. Detay ekranı odaktayken ve uygulama ön plandayken, API hazır olduktan sonra 12 saniye bekleyerek yeniden yönetim durumu ve kaynakları kontrol eder. Detaydaki sunucu kartı aynı sonucu kullanır; ikinci bir sorgu döngüsü başlatmaz. Menü kartı odaklandığında aynı yönetim/sağlık akışıyla kontrol edilir. İstekler önbelleksizdir, aynı anda ikinci istek başlatılmaz ve kullanıcı değişimi, ekran kapanması veya uygulamanın arka plana geçmesi bekleyen isteği iptal eder. Başarısız yenilemede eski sayılar gösterilmez.
+
+Agent sekmesi de analiz geçmişi, model kataloğu, bağlantılar, raporlar ve durum takibi için önce sunucu yönetim durumunu doğrular. `stopped`, `pending`, `stopping` veya doğrulanmamış durumda analiz API’sine istek göndermez ve yeni analiz oluşturmayı kapatır. `running` sonrasında public `/healthz` başarılı olunca verileri yükler; çalışan EC2 odaktayken 60 saniye arayla yeniden doğrulanır. Yönetim yetkisi `403` ile reddedilen diğer kullanıcılar için public sağlık kontrolü bir kez yapılır; başarılıysa mevcut analiz erişim kuralları uygulanır. Bu kullanıcıların EC2 kapalıyken public sağlık adresine tek istek göndermesini önlemek, backend’in salt okunur durumu ayrıca açmasını gerektirir. Ekran odağı/oturum değişince bekleyen okuma istekleri iptal edilir.
 
 `scope: host` sunucunun tüm iş yüklerini, `scope: system` API ortamının sistem ölçümlerini ifade eder. İlk CPU örneği ve eksik sayaçlar ölçüm bekleniyor olarak gösterilir. CPU için %90/%98, bellek için %85/%95 uyarı/kritik sınırları uygulanır. Bu kaynak kontrolü arka plan işlerini, veritabanını, model veya ChatGPT oturumlarını, disk sağlığını ve AWS instance/system sağlık kontrollerini doğrulamaz. Sunucuda kaynak sayaçlarını sunan backend imajı ile Compose yapılandırmasının dağıtılmış olması gerekir.
 

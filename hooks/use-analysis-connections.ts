@@ -16,17 +16,34 @@ export function useAnalysisConnections(userId: string | null, isFocused: boolean
   } | null>(null);
   const [pendingUserId, setPendingUserId] = useState<string | null>(null);
   const activeUser = useRef(userId);
+  const requestOwner = useRef(userId);
   const pending = useRef<{ userId: string } | null>(null);
+  const currentRead = useRef<AbortController | null>(null);
   activeUser.current = userId;
+
+  useEffect(() => {
+    if (requestOwner.current === userId) return;
+    requestOwner.current = userId;
+    currentRead.current?.abort();
+    currentRead.current = null;
+    pending.current = null;
+    setPendingUserId(null);
+  }, [userId]);
+
+  useEffect(() => () => { currentRead.current?.abort(); }, []);
 
   const run = useCallback(async (mutation?: (owner: string) => Promise<void>) => {
     if (!userId || activeUser.current !== userId || pending.current?.userId === userId) return;
     const operation = { userId };
+    let controller: AbortController | null = null;
     pending.current = operation;
     setPendingUserId(userId);
     try {
       if (mutation) await mutation(userId);
-      const items = await fetchAnalysisConnections(userId);
+      if (activeUser.current !== userId || pending.current !== operation) return;
+      controller = new AbortController();
+      currentRead.current = controller;
+      const items = await fetchAnalysisConnections(userId, controller.signal);
       if (activeUser.current === userId && pending.current === operation) {
         setState({ userId, items, error: null });
       }
@@ -41,6 +58,7 @@ export function useAnalysisConnections(userId: string | null, isFocused: boolean
         }));
       }
     } finally {
+      if (currentRead.current === controller) currentRead.current = null;
       if (pending.current === operation) {
         pending.current = null;
         setPendingUserId(null);

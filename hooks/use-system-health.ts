@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
+import { useNetworkStatus } from '@/context/network-context';
 import { useAuth } from '@/context/auth-context';
 import {
   fetchSystemHealth,
@@ -33,6 +34,7 @@ export interface UseSystemHealthResult {
 export function useSystemHealth(options?: UseSystemHealthOptions): UseSystemHealthResult {
   const autoFetch = options?.autoFetch ?? true;
   const { isAuthReady, isAuthenticated } = useAuth();
+  const { isOffline } = useNetworkStatus();
 
   const initialSnapshot = getSystemHealthCacheSnapshot();
   const [report, setReport] = useState<SystemHealthReport | null>(initialSnapshot?.report ?? null);
@@ -85,6 +87,7 @@ export function useSystemHealth(options?: UseSystemHealthOptions): UseSystemHeal
       }
 
       try {
+        if (isOffline) throw new Error('İnternet bağlantısı yok');
         const result = await fetchSystemHealth({ forceRefresh: forceNetwork });
 
         if (!isMountedRef.current || currentRequestId !== requestIdRef.current) {
@@ -119,7 +122,7 @@ export function useSystemHealth(options?: UseSystemHealthOptions): UseSystemHeal
         }
       }
     },
-    [] // No dependency on report state
+    [isOffline] // No dependency on report state
   );
 
   // Initial load when auth is ready

@@ -9,10 +9,13 @@ import {
   resetAuthLock,
   sanitizeAuthError,
 } from '@/services/auth/auth-service';
+import * as Network from 'expo-network';
+import * as SecureStore from 'expo-secure-store';
 import { getSupabaseClient } from '@/services/supabase/client';
 import { deferred } from './helpers/deferred';
 
 jest.mock('@/services/supabase/client', () => ({ getSupabaseClient: jest.fn() }));
+jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() }));
 
 const user = { id: 'user-a', is_anonymous: true };
 const session = { user };
@@ -24,6 +27,8 @@ const auth = {
 
 beforeEach(() => {
   jest.resetAllMocks();
+  jest.mocked(Network.getNetworkStateAsync).mockResolvedValue({ isConnected: true, isInternetReachable: true });
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
   setAccountTransitionHandlers();
   resetAuthLock();
   jest.mocked(getSupabaseClient).mockReturnValue({ auth } as unknown as ReturnType<typeof getSupabaseClient>);
@@ -36,6 +41,7 @@ it('deduplicates session bootstrap calls and reuses the stored identity', async 
   const pending = deferred<{ data: { session: typeof session }; error: null }>();
   auth.getSession.mockReturnValueOnce(pending.promise);
   const requests = [ensureAnonymousSession(), ensureAnonymousSession()];
+  await new Promise((resolve) => setTimeout(resolve, 0));
   expect(auth.getSession).toHaveBeenCalledTimes(1);
   pending.resolve({ data: { session }, error: null });
   const results = await Promise.all(requests);
@@ -137,6 +143,28 @@ it('does not create a replacement guest when session lookup throws', async () =>
   // A later retry can recover the original identity.
   await expect(ensureAnonymousSession()).resolves.toMatchObject({ user, isNewUser: false, error: null });
   expect(auth.signInAnonymously).not.toHaveBeenCalled();
+});
+
+it('keeps the last user when Wi-Fi reports connected but the session request times out', async () => {
+  jest.useFakeTimers();
+  try {
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValue('user-a');
+    auth.getSession.mockImplementationOnce(() => new Promise(() => {}));
+    const request = ensureAnonymousSession();
+    for (let i = 0; i < 20 && auth.getSession.mock.calls.length === 0; i++) await Promise.resolve();
+    expect(auth.getSession).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(5_000);
+    await expect(request).resolves.toMatchObject({ user: { id: 'user-a' }, session: null, isNewUser: false });
+    expect(auth.signInAnonymously).not.toHaveBeenCalled();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('does not restore an old identity for unrelated storage errors', async () => {
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValue('user-a');
+  auth.getSession.mockRejectedValueOnce(new Error('Session storage unavailable'));
+  await expect(ensureAnonymousSession()).resolves.toMatchObject({ user: null, session: null });
 });
 
 it('creates a fresh anonymous session only after successful sign-out', async () => {

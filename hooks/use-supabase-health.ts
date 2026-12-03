@@ -5,6 +5,7 @@
  * Subscribes to shared module-level Supabase health cache updates for multi-screen sync.
  */
 
+import { useNetworkStatus } from '@/context/network-context';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   checkSupabaseHealth,
@@ -31,6 +32,7 @@ export interface UseSupabaseHealthReturn {
 
 export function useSupabaseHealth(options: UseSupabaseHealthOptions = {}): UseSupabaseHealthReturn {
   const { autoCheck = true } = options;
+  const { isOffline } = useNetworkStatus();
 
   const snapshot = getSupabaseHealthCacheSnapshot();
   const [report, setReport] = useState<SupabaseHealthReport | null>(snapshot?.report ?? null);
@@ -60,6 +62,7 @@ export function useSupabaseHealth(options: UseSupabaseHealthOptions = {}): UseSu
   }, []);
 
   const runCheck = useCallback(async (isManualRefetch = false) => {
+    if (isOffline) { setIsLoading(false); setIsRefetching(false); setError(new Error('İnternet bağlantısı yok')); return; }
     if (isManualRefetch) {
       log.debug('supabase.health.refresh.requested', {
         message: 'Supabase health refresh requested.'
@@ -91,19 +94,19 @@ export function useSupabaseHealth(options: UseSupabaseHealthOptions = {}): UseSu
         setIsRefetching(false);
       }
     }
-  }, []);
+  }, [isOffline]);
 
   useEffect(() => {
     isMountedRef.current = true;
 
-    if (autoCheck && !getSupabaseHealthCacheSnapshot()) {
+    if (autoCheck && !isOffline && !getSupabaseHealthCacheSnapshot()) {
       runCheck(false);
     }
 
     return () => {
       isMountedRef.current = false;
     };
-  }, [autoCheck, runCheck]);
+  }, [autoCheck, isOffline, runCheck]);
 
   const refetch = useCallback(async () => {
     await runCheck(true);

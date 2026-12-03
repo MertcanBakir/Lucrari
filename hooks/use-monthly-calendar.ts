@@ -6,6 +6,9 @@
  * hasLoadedSuccessfully status, and render-time month scoping (zero-frame leakage on month switches).
  */
 
+import { useAuth } from '@/context/auth-context';
+import { useNetworkStatus } from '@/context/network-context';
+import { readOfflineCache, writeOfflineCache } from '@/services/offline-cache';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   fetchMonthlyCalendarEvents,
@@ -30,12 +33,18 @@ export interface UseMonthlyCalendarResult {
   isLoading: boolean;
   error: string | null;
   hasLoadedSuccessfully: boolean;
+  isStale?: boolean;
+  lastSyncedAt?: string | null;
   refetch: () => Promise<void>;
   getEventsForDate: (date: Date) => CalendarEventItem[];
 }
 
 export function useMonthlyCalendar(year: number, month: number, timeZone?: string): UseMonthlyCalendarResult {
-  const currentMonthKey = `${year}-${month}${timeZone ? `/${timeZone}` : ''}`;
+  const { userId } = useAuth();
+  const { isOffline } = useNetworkStatus();
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const currentUserRef = useRef(userId); currentUserRef.current = userId;
+  const currentMonthKey = `${userId ?? 'none'}:${year}-${month}${timeZone ? `/${timeZone}` : ''}`;
   const currentMonthKeyRef = useRef<string>(currentMonthKey);
   currentMonthKeyRef.current = currentMonthKey;
 
@@ -84,6 +93,8 @@ export function useMonthlyCalendar(year: number, month: number, timeZone?: strin
     }));
 
     try {
+      if (!userId) throw new Error('Oturum bilgisi bulunamadı.');
+      if (isOffline) throw new Error('İnternet bağlantısı yok');
       const result = await fetchMonthlyCalendarEvents(year, month, {
         forceRefresh,
         ...(timeZone ? { timeZone } : {}),
@@ -102,6 +113,8 @@ export function useMonthlyCalendar(year: number, month: number, timeZone?: strin
           targetMonth: month,
         })
       ) {
+        void writeOfflineCache(userId, 'calendar', result, targetMonthKey);
+        setLastSyncedAt(new Date().toISOString());
         setRawState({
           monthKey: targetMonthKey,
           data: result,
@@ -122,15 +135,16 @@ export function useMonthlyCalendar(year: number, month: number, timeZone?: strin
           message: 'Calendar load failed.',
           error: err
         });
+        const cached = userId ? await readOfflineCache<MonthlyCalendarData>(userId, 'calendar', targetMonthKey) : null;
+        if (controller.signal.aborted || currentMonthKeyRef.current !== targetMonthKey || currentUserRef.current !== userId) return;
+        setLastSyncedAt(cached?.lastSyncedAt ?? null);
         setRawState((prev) => ({
-          ...prev,
-          monthKey: targetMonthKey,
-          isLoading: false,
-          error: errorMsg,
+          ...prev, monthKey: targetMonthKey, data: cached?.data ?? prev.data,
+          hasLoadedSuccessfully: Boolean(cached) || prev.hasLoadedSuccessfully, isLoading: false, error: cached ? null : errorMsg,
         }));
       }
     }
-  }, [year, month, currentMonthKey, timeZone]);
+  }, [year, month, currentMonthKey, timeZone, userId, isOffline]);
 
   useEffect(() => {
     loadData(false);
@@ -166,6 +180,7 @@ export function useMonthlyCalendar(year: number, month: number, timeZone?: strin
 
   return {
     ...scopedState,
+    isStale: isOffline, lastSyncedAt,
     refetch,
     getEventsForDate,
   };

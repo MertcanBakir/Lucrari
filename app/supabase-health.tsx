@@ -1,3 +1,4 @@
+import { useNetworkStatus } from '@/context/network-context';
 /**
  * Lucrari — Supabase Backend & Database Health Detail Screen
  * 
@@ -25,6 +26,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useSupabaseHealth } from '@/hooks/use-supabase-health';
 
 export default function SupabaseHealthScreen() {
+  const { isOffline } = useNetworkStatus();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const colorScheme = useColorScheme();
@@ -102,7 +104,7 @@ export default function SupabaseHealthScreen() {
           />
         }
       >
-        <SupabaseHealthCard />
+        {isOffline ? <Text style={{ color: theme.text }}>İnternet bağlantısı yok</Text> : <SupabaseHealthCard />}
       </ScrollView>
     </View>
   );

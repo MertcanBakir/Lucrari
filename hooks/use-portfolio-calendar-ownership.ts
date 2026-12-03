@@ -8,6 +8,8 @@
  */
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useNetworkStatus } from '@/context/network-context';
+import { readOfflineCache, writeOfflineCache } from '@/services/offline-cache';
 import { useAuth } from '@/context/auth-context';
 import {
   fetchOwnedPositions,
@@ -35,6 +37,7 @@ export interface UsePortfolioCalendarOwnershipReturn {
 
 export function usePortfolioCalendarOwnership(): UsePortfolioCalendarOwnershipReturn {
   const { userId, isAuthReady, error: authError, retryAuth } = useAuth();
+  const { isOffline } = useNetworkStatus();
 
   const currentUserIdRef = useRef<string | null>(userId);
   currentUserIdRef.current = userId;
@@ -123,6 +126,7 @@ export function usePortfolioCalendarOwnership(): UsePortfolioCalendarOwnershipRe
     }
 
     try {
+      if (isOffline) throw new Error('İnternet bağlantısı yok');
       const data = await fetchOwnedPositions({ forceRefresh });
 
       // Strictly verify all 3 conditions together before accepting data into state
@@ -134,6 +138,7 @@ export function usePortfolioCalendarOwnership(): UsePortfolioCalendarOwnershipRe
           dataUserId: data.userId,
         })
       ) {
+        void writeOfflineCache(activeUserId, 'calendar-ownership', [...data.ownedPositions.entries()]);
         setRawState({
           stateUserId: data.userId,
           ownedPositions: data.ownedPositions,
@@ -155,14 +160,12 @@ export function usePortfolioCalendarOwnership(): UsePortfolioCalendarOwnershipRe
           message: 'Portfolio ownership load failed.',
           error: errorObj
         });
-        setRawState((prev) => ({
-          ...prev,
-          isLoading: false,
-          error: errorObj,
-        }));
+        const cached = await readOfflineCache<[string, OwnedPosition][]>(activeUserId, 'calendar-ownership');
+        if (!isMountedRef.current || currentUserIdRef.current !== activeUserId) return;
+        setRawState((prev) => ({ ...prev, ownedPositions: cached ? new Map(cached.data) : prev.ownedPositions, hasLoadedSuccessfully: Boolean(cached) || prev.hasLoadedSuccessfully, isStale: true, isLoading: false, error: cached ? null : errorObj }));
       }
     }
-  }, [isAuthReady]);
+  }, [isAuthReady, isOffline]);
 
   useEffect(() => {
     if (userId && isAuthReady) {
@@ -192,6 +195,7 @@ export function usePortfolioCalendarOwnership(): UsePortfolioCalendarOwnershipRe
 
   return {
     ...scopedState,
+    isStale: scopedState.isStale || isOffline,
     refetch,
   };
 }

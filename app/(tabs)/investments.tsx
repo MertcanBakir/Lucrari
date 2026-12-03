@@ -12,6 +12,8 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { Colors } from '@/constants/theme';
+import { useNetworkStatus } from '@/context/network-context';
+import { formatDateTime } from '@/utils/financial-formatters';
 import { useAuth } from '@/context/auth-context';
 import { useAppTheme } from '@/context/theme-context';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -34,6 +36,7 @@ export default function InvestmentsScreen() {
 }
 
 function InvestmentsSessionScreen() {
+  const { isOffline } = useNetworkStatus();
   const router = useRouter();
   const { colorScheme } = useAppTheme();
   const isDark = colorScheme === 'dark';
@@ -73,7 +76,7 @@ function InvestmentsSessionScreen() {
   // Smart Focus Refetch: Uses pure shouldRefreshOnFocus helper
   useFocusEffect(
     useCallback(() => {
-      if (
+      if (!isOffline &&
         shouldRefreshOnFocus({
           isLoading,
           isRefreshing,
@@ -84,7 +87,7 @@ function InvestmentsSessionScreen() {
       ) {
         refreshPortfolio();
       }
-    }, [error, isLoading, isRefreshing, lastFetchedTimestamp, refreshPortfolio])
+    }, [error, isLoading, isRefreshing, lastFetchedTimestamp, refreshPortfolio, isOffline])
   );
 
   // Filtered Positions based on Active Market Tab
@@ -117,6 +120,7 @@ function InvestmentsSessionScreen() {
   }, []);
 
   const handleOpenTransactionModal = useCallback((type: TxModeType) => {
+    if (isOffline) return;
     if (Platform.OS !== 'web') {
       try {
         Haptics.selectionAsync();
@@ -126,7 +130,7 @@ function InvestmentsSessionScreen() {
     }
     setTxModalInitialType(type);
     setIsTxModalVisible(true);
-  }, []);
+  }, [isOffline]);
 
   const handleOpenPositionDetails = useCallback((position: PortfolioPosition) => {
     setSelectedPosition(position);
@@ -134,6 +138,7 @@ function InvestmentsSessionScreen() {
 
   const handleOpenPositionTrade = useCallback(
     (action: 'BUY' | 'SELL') => {
+      if (isOffline) return;
       if (Platform.OS !== 'web') {
         try {
           Haptics.selectionAsync();
@@ -145,7 +150,7 @@ function InvestmentsSessionScreen() {
       setSelectedPosition(null);
       setTradeAction(action);
     },
-    [selectedPosition]
+    [selectedPosition, isOffline]
   );
 
   const handleOpenChart = useCallback(() => {
@@ -207,14 +212,14 @@ function InvestmentsSessionScreen() {
       onTogglePnlMode={handleTogglePnlMode}
       onAddTransaction={() => handleOpenTransactionModal('BUY')}
       onOpenChart={handleOpenChart}
-      onEditCash={() => setIsCashModalVisible(true)}
+      onEditCash={() => { if (!isOffline) setIsCashModalVisible(true); }}
       onSelectMarket={setActiveMarket}
     />
   ), [
     colorScheme, isStale, isRefreshing, isLoading, isInitialLoading, isInitialError,
     isReady, error, portfolio?.name, stats, allocationItems, currencyMode, pnlMode,
     usdTryRate, activeMarket, filteredPositions.length, refreshPortfolio,
-    handleToggleCurrency, handleTogglePnlMode, handleOpenTransactionModal, handleOpenChart,
+    handleToggleCurrency, handleTogglePnlMode, handleOpenTransactionModal, handleOpenChart, isOffline,
   ]);
 
   // List Empty Component
@@ -250,6 +255,7 @@ function InvestmentsSessionScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
+      {isOffline && <Text style={{ color: theme.text, padding: 12 }}>Çevrimdışı: Alış, satış ve nakit güncelleme için internet bağlantısı gerekli.{lastFetchedTimestamp > 0 ? ` Son güncelleme: ${formatDateTime(new Date(lastFetchedTimestamp))}` : ' Kayıtlı portföy verisi yok.'}</Text>}
       <FlatList
         data={!isInitialLoading && !isInitialError ? filteredPositions : []}
         keyExtractor={(item) => item.instrument_id}
@@ -288,7 +294,7 @@ function InvestmentsSessionScreen() {
 
       {/* Modal 6: Fast Dedicated Position Trade Modal */}
       <PositionTradeModal
-        visible={Boolean(tradePosition)}
+        visible={Boolean(tradePosition) && !isOffline}
         position={tradePosition}
         initialAction={tradeAction}
         onClose={() => setTradePosition(null)}
@@ -297,7 +303,7 @@ function InvestmentsSessionScreen() {
 
       {/* Modal 1: General trade form */}
       <TransactionModal
-        visible={isTxModalVisible}
+        visible={isTxModalVisible && !isOffline}
         initialType={txModalInitialType}
         positions={positions}
         onClose={() => setIsTxModalVisible(false)}
@@ -306,7 +312,7 @@ function InvestmentsSessionScreen() {
 
       {/* Optional cash editor */}
       <CashBalanceModal
-        visible={isCashModalVisible}
+        visible={isCashModalVisible && !isOffline}
         onClose={() => setIsCashModalVisible(false)}
         tryBalance={cash?.tryBalance ?? 0}
         usdBalance={cash?.usdBalance ?? 0}

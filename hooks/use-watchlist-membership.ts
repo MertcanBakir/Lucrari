@@ -13,6 +13,8 @@
  */
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useNetworkStatus } from '@/context/network-context';
+import { readOfflineCache, writeOfflineCache } from '@/services/offline-cache';
 import { useAuth } from '@/context/auth-context';
 import {
   fetchAllWatchedInstrumentIds,
@@ -34,6 +36,7 @@ export interface UseWatchlistMembershipReturn {
   watchedCount: number;
   isLoading: boolean;
   isStale: boolean;
+  lastSyncedAt?: string | null;
   error: Error | null;
   hasLoadedSuccessfully: boolean;
   refetch: () => Promise<void>;
@@ -41,6 +44,8 @@ export interface UseWatchlistMembershipReturn {
 
 export function useWatchlistMembership(): UseWatchlistMembershipReturn {
   const { userId, isAuthReady, error: authError, retryAuth } = useAuth();
+  const { isOffline } = useNetworkStatus();
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   const currentUserIdRef = useRef<string | null>(userId);
   currentUserIdRef.current = userId;
@@ -133,6 +138,7 @@ export function useWatchlistMembership(): UseWatchlistMembershipReturn {
     }
 
     try {
+      if (isOffline) throw new Error('İnternet bağlantısı yok');
       const data = await fetchAllWatchedInstrumentIds(forceRefresh);
 
       // Strictly verify all 3 conditions together before accepting data into state
@@ -144,6 +150,8 @@ export function useWatchlistMembership(): UseWatchlistMembershipReturn {
           dataUserId: data.userId,
         })
       ) {
+        void writeOfflineCache(activeUserId, 'calendar-membership', [...data.instrumentIds]);
+        setLastSyncedAt(new Date().toISOString());
         setRawState({
           stateUserId: data.userId,
           watchedInstrumentIds: data.instrumentIds,
@@ -165,14 +173,13 @@ export function useWatchlistMembership(): UseWatchlistMembershipReturn {
           message: 'Watchlist membership load failed.',
           error: errorObj
         });
-        setRawState((prev) => ({
-          ...prev,
-          isLoading: false,
-          error: errorObj,
-        }));
+        const cached = await readOfflineCache<string[]>(activeUserId, 'calendar-membership');
+        if (!isMountedRef.current || currentUserIdRef.current !== activeUserId) return;
+        if (cached) setLastSyncedAt(cached.lastSyncedAt);
+        setRawState((prev) => ({ ...prev, watchedInstrumentIds: cached ? new Set(cached.data) : prev.watchedInstrumentIds, hasLoadedSuccessfully: Boolean(cached) || prev.hasLoadedSuccessfully, isStale: true, isLoading: false, error: cached ? null : errorObj }));
       }
     }
-  }, [isAuthReady]);
+  }, [isAuthReady, isOffline]);
 
   useEffect(() => {
     if (userId && isAuthReady) {
@@ -202,6 +209,7 @@ export function useWatchlistMembership(): UseWatchlistMembershipReturn {
 
   return {
     ...scopedState,
+    isStale: scopedState.isStale || isOffline, lastSyncedAt,
     refetch,
   };
 }
