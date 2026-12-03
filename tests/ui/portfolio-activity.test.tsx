@@ -7,7 +7,7 @@ import { PortfolioActivityFooter } from '@/components/portfolio-activity/portfol
 import { PortfolioActivityHeader } from '@/components/portfolio-activity/portfolio-activity-header';
 import { PortfolioActivityItemCard } from '@/components/portfolio-activity/portfolio-activity-item-card';
 import { PortfolioActivitySectionHeader } from '@/components/portfolio-activity/portfolio-activity-section-header';
-import { activity, date } from './fixtures';
+import { activity, date } from '../fixtures/ui/fixtures';
 
 const mockBack = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ back: mockBack }) }));

@@ -12,7 +12,7 @@
 
 import { describe, it } from '@jest/globals';
 import assert from 'node:assert/strict';
-import { shouldRefreshOnFocus, FOCUS_REFETCH_STALE_TTL_MS } from '../utils/focus-refresh';
+import { shouldRefreshOnFocus, FOCUS_REFETCH_STALE_TTL_MS } from '../../utils/focus-refresh';
 
 describe('Focus Refresh Decision Engine', () => {
   const baseParams = {

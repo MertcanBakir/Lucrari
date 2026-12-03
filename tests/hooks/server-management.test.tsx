@@ -4,7 +4,7 @@ import { useAuth } from '@/context/auth-context';
 import { useServerManagement, SERVER_TRANSITION_TIMEOUT_MS } from '@/hooks/use-server-management';
 import { checkAnalysisHealth, fetchAgentHealth } from '@/services/analysis/analysis-service';
 import { requestServerManagement, ServerManagementError } from '@/services/analysis/server-management-service';
-import { deferred } from '../helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 
 jest.mock('react-native/Libraries/AppState/AppState', () => ({
   __esModule: true, default: { currentState: 'active', addEventListener: jest.fn() },

@@ -7,7 +7,7 @@ import {
 } from '@/services/supabase/health';
 import { getSupabaseClient } from '@/services/supabase/client';
 import { getSupabaseConfig, validateSupabaseConfig } from '@/services/supabase/config';
-import { deferred } from './helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 import { logger } from '@/utils/logger';
 
 jest.mock('@/services/supabase/config', () => ({

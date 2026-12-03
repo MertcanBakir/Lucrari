@@ -3,7 +3,7 @@ import AgentScreen from '@/app/(tabs)/agent';
 import { useAuth } from '@/context/auth-context';
 import { useAnalysis } from '@/hooks/use-analysis';
 import { authenticateRegisteredAccount } from '@/services/auth/auth-service';
-import { analysis, report } from '../ui/fixtures';
+import { analysis, report } from '../fixtures/ui/fixtures';
 
 jest.mock('@/context/auth-context', () => ({ useAuth: jest.fn() }));
 jest.mock('@/hooks/use-analysis', () => ({ useAnalysis: jest.fn() }));

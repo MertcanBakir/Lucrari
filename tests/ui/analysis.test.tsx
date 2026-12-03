@@ -9,7 +9,7 @@ import { AnalysisHistoryCard } from '@/components/analysis/analysis-history-card
 import { SafeMarkdown } from '@/components/analysis/safe-markdown';
 import { authenticateRegisteredAccount } from '@/services/auth/auth-service';
 import type { AnalysisProvider } from '@/types/analysis';
-import { analysis, date, report } from './fixtures';
+import { analysis, date, report } from '../fixtures/ui/fixtures';
 
 jest.mock('@/services/auth/auth-service', () => ({ authenticateRegisteredAccount: jest.fn() }));
 jest.mock('@/utils/logger', () => ({

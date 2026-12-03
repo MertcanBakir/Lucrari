@@ -2,7 +2,7 @@ import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThemeProvider, useAppTheme } from '@/context/theme-context';
-import { deferred } from '../helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 
 jest.unmock('@/context/theme-context');
 jest.mock('@react-native-async-storage/async-storage', () => ({

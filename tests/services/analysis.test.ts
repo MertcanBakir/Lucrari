@@ -16,12 +16,12 @@ import {
   isAnalysisApiError,
   isModelNotAllowedError,
   startAnalysis,
-} from '../services/analysis/analysis-service';
-import { authenticateRegisteredAccount, resetAuthLock } from '../services/auth/auth-service';
+} from '../../services/analysis/analysis-service';
+import { authenticateRegisteredAccount, resetAuthLock } from '../../services/auth/auth-service';
 import {
   resetSupabaseClientForTesting,
   setSupabaseClientForTesting,
-} from '../services/supabase/client';
+} from '../../services/supabase/client';
 import {
   canUseAnalysisModelCatalog,
   isAnalysisSuccessful,
@@ -39,9 +39,9 @@ import {
   getAnalysisModelCatalogError,
   reconcileSelectedModelId,
   resolveDefaultModels,
-} from '../utils/analysis';
-import { isSafeMarkdownUrl, sanitizeMarkdownSource, tokenizeMarkdown } from '../utils/safe-markdown';
-import { logger } from '../utils/logger';
+} from '../../utils/analysis';
+import { isSafeMarkdownUrl, sanitizeMarkdownSource, tokenizeMarkdown } from '../../utils/safe-markdown';
+import { logger } from '../../utils/logger';
 
 const ANALYSIS_ID = '45834309-dbef-4d43-a7ed-7619118a2af9';
 const ACCESS_TOKEN = 'test-access-token-that-must-not-be-logged';

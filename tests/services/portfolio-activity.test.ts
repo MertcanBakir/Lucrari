@@ -5,7 +5,7 @@ import assert from 'node:assert';
 import {
   setSupabaseClientForTesting,
   resetSupabaseClientForTesting,
-} from '../services/supabase/client';
+} from '../../services/supabase/client';
 import {
   fetchPortfolioActivityPage,
   normalizePortfolioActivityRow,
@@ -13,7 +13,7 @@ import {
   clearPortfolioActivityCache,
   formatPortfolioActivityRpcError,
   bumpPortfolioActivityRevision,
-} from '../services/portfolio/portfolio-activity-service';
+} from '../../services/portfolio/portfolio-activity-service';
 import {
   formatActivityUnitPrice,
   formatActivityDateHeader,
@@ -23,7 +23,7 @@ import {
   formatActivityTime,
   getLocalDateKey,
   getActivityTypeMeta,
-} from '../utils/portfolio-activity-formatters';
+} from '../../utils/portfolio-activity-formatters';
 import {
   buildActivityQueryKey,
   resolvePortfolioActivityViewState,
@@ -38,16 +38,16 @@ import {
   reduceLoadMoreItems,
   buildPortfolioSubscriptionScopeKey,
   shouldAcceptPortfolioChangeNotification,
-} from '../utils/portfolio-activity-view-state';
+} from '../../utils/portfolio-activity-view-state';
 import {
   notifyPortfolioChanged,
-} from '../services/portfolio/portfolio-service';
+} from '../../services/portfolio/portfolio-service';
 import {
   createPortfolioOperationError,
-} from '../utils/portfolio-errors';
+} from '../../utils/portfolio-errors';
 import type {
   PortfolioActivityItem,
-} from '../types/portfolio-activity';
+} from '../../types/portfolio-activity';
 
 describe('Portfolio Activity Comprehensive Hardening Suite', () => {
   const defaultUserId = '550e8400-e29b-41d4-a716-446655440000';

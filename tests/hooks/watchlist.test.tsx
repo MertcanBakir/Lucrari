@@ -3,8 +3,8 @@ import { useAuth } from '@/context/auth-context';
 import { useWatchlist } from '@/hooks/use-watchlist';
 import * as watchlistService from '@/services/watchlist/watchlist-service';
 import { createWatchlistPageOutOfBoundsError } from '@/utils/watchlist-errors';
-import { assetId, watched } from '../ui/fixtures';
-import { deferred } from '../helpers/deferred';
+import { assetId, watched } from '../fixtures/ui/fixtures';
+import { deferred } from '../fixtures/helpers/deferred';
 
 jest.mock('@/context/auth-context', () => ({ useAuth: jest.fn() }));
 jest.mock('@/services/watchlist/watchlist-service', () => ({

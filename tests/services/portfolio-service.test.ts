@@ -2,8 +2,8 @@
 
 import { describe, it } from '@jest/globals';
 import assert from 'node:assert/strict';
-import { generateUUID } from '../utils/uuid';
-import { createResetIntent } from '../utils/mutation-intent';
+import { generateUUID } from '../../utils/uuid';
+import { createResetIntent } from '../../utils/mutation-intent';
 import {
   ensureDefaultPortfolio,
   fetchPortfolioPositions,
@@ -16,8 +16,8 @@ import {
   resetMyInvestments,
   subscribePortfolioChanges,
   notifyPortfolioChanged,
-} from '../services/portfolio/portfolio-service';
-import { getSupabaseClient } from '../services/supabase/client';
+} from '../../services/portfolio/portfolio-service';
+import { getSupabaseClient } from '../../services/supabase/client';
 
 jest.mock('@/services/portfolio/fx-rate-service', () => ({ fetchUsdTryRate: jest.fn().mockResolvedValue({ rate: 30, isAvailable: true, isStale: false, rateAt: null }) }));
 

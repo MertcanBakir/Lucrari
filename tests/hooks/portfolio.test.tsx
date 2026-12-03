@@ -5,8 +5,8 @@ import { SEARCH_DEBOUNCE_MS, usePortfolioActivity } from '@/hooks/use-portfolio-
 import { ensureAnonymousSession } from '@/services/auth/auth-service';
 import { fetchPortfolioActivityPage } from '@/services/portfolio/portfolio-activity-service';
 import * as portfolioService from '@/services/portfolio/portfolio-service';
-import { activity, date, position } from '../ui/fixtures';
-import { deferred } from '../helpers/deferred';
+import { activity, date, position } from '../fixtures/ui/fixtures';
+import { deferred } from '../fixtures/helpers/deferred';
 
 jest.mock('@/context/auth-context', () => ({ useAuth: jest.fn() }));
 jest.mock('@/services/auth/auth-service', () => ({ ensureAnonymousSession: jest.fn() }));

@@ -1,5 +1,5 @@
 import { subscribePortfolioChanges } from '@/services/portfolio/portfolio-service';
-import { deferred } from './helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 import { normalizeChartPoints, fetchPortfolioChart, refreshPortfolioChartSnapshot } from '@/services/portfolio/portfolio-chart-service';
 import { getSupabaseClient } from '@/services/supabase/client';
 import { buildChartGeometry, closestChartIndex } from '@/utils/portfolio-chart';

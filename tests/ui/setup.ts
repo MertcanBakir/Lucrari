@@ -1,4 +1,5 @@
 import { AccessibilityInfo } from 'react-native';
+import { logger } from '@/utils/logger';
 
 jest.mock('react-native-reanimated', () => jest.requireActual('react-native-reanimated/mock'));
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
@@ -14,4 +15,5 @@ jest.mock('@/context/theme-context', () => ({
 }));
 
 // Keep animations off by default in interaction tests; motion behavior has dedicated tests.
-jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockReturnValue(new Promise<boolean>(() => {}));
+logger.setSilent(true);

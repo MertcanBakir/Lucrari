@@ -42,24 +42,24 @@ import {
   shouldAcceptMembershipResult,
   resolveMonthScopedCalendarState,
   shouldAcceptMonthlyCalendarResult,
-} from '../utils/calendar-event-filter';
+} from '../../utils/calendar-event-filter';
 import type {
   CalendarEventItem,
   MonthlyCalendarData,
-} from '../services/calendar/calendar-service';
+} from '../../services/calendar/calendar-service';
 import {
   clearOwnershipCache,
   type OwnedPosition,
-} from '../services/portfolio/portfolio-ownership-service';
+} from '../../services/portfolio/portfolio-ownership-service';
 import {
   fetchAllWatchedInstrumentIds,
   clearWatchlistCache,
-} from '../services/watchlist/watchlist-service';
+} from '../../services/watchlist/watchlist-service';
 import {
   setSupabaseClientForTesting,
   resetSupabaseClientForTesting,
-} from '../services/supabase/client';
-import { resetAuthLock } from '../services/auth/auth-service';
+} from '../../services/supabase/client';
+import { resetAuthLock } from '../../services/auth/auth-service';
 
 describe('Calendar Event Filter, Portfolio Ownership & Watchlist Suite', () => {
   // Mock positions indexed STRICTLY by instrumentId

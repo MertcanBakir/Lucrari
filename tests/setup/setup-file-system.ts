@@ -1,8 +1,3 @@
-jest.mock('expo-network', () => ({
-  getNetworkStateAsync: jest.fn().mockResolvedValue({ isConnected: true, isInternetReachable: true }),
-  addNetworkStateListener: jest.fn(() => ({ remove: jest.fn() })),
-}));
-
 jest.mock('expo-file-system', () => {
   const files = new Map<string, string>();
   class Directory {

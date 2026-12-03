@@ -5,7 +5,7 @@ import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSupabaseClient } from '@/services/supabase/client';
 import { registerNotificationDevice, pauseAndUnregisterDevice, resumeNotificationRegistration, supportsPush } from '@/services/notifications/device-service';
-import { deferred } from './helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 
 jest.mock('expo-device', () => ({ __esModule: true, isDevice: true }));
 jest.mock('expo-constants', () => ({ executionEnvironment: 'standalone' }));

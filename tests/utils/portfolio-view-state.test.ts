@@ -10,7 +10,7 @@
 
 import { describe, it } from '@jest/globals';
 import assert from 'node:assert/strict';
-import { resolvePortfolioViewState } from '../utils/portfolio-view-state';
+import { resolvePortfolioViewState } from '../../utils/portfolio-view-state';
 
 describe('Portfolio View State Resolution', () => {
   it('Scenario 1: Initial load failure should trigger full error view', () => {

@@ -12,7 +12,7 @@ import {
 import * as Network from 'expo-network';
 import * as SecureStore from 'expo-secure-store';
 import { getSupabaseClient } from '@/services/supabase/client';
-import { deferred } from './helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 
 jest.mock('@/services/supabase/client', () => ({ getSupabaseClient: jest.fn() }));
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() }));

@@ -5,7 +5,7 @@ import { useAuth } from '@/context/auth-context';
 import { usePortfolio } from '@/hooks/use-portfolio';
 import { usePortfolioActivity } from '@/hooks/use-portfolio-activity';
 import { calculatePortfolioStats } from '@/utils/financial-math';
-import { activity, position } from '../ui/fixtures';
+import { activity, position } from '../fixtures/ui/fixtures';
 
 const mockChartPush = jest.fn();
 let mockFocus: (() => void) | undefined;

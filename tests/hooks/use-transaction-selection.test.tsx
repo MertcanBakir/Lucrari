@@ -4,8 +4,8 @@ import type { RefObject } from 'react';
 import { useTransactionSelection } from '@/hooks/use-transaction-selection';
 import { searchInstrumentsDetailed } from '@/services/portfolio/instrument-service';
 import type { MutationIntent } from '@/utils/mutation-intent';
-import { deferred } from '../helpers/deferred';
-import { assetId, date, position } from '../ui/fixtures';
+import { deferred } from '../fixtures/helpers/deferred';
+import { assetId, date, position } from '../fixtures/ui/fixtures';
 
 jest.mock('@/services/portfolio/instrument-service', () => ({ searchInstrumentsDetailed: jest.fn() }));
 

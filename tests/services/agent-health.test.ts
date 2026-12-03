@@ -1,7 +1,7 @@
 import { fetchAgentHealth, AnalysisApiError } from '@/services/analysis/analysis-service';
 import { setSupabaseClientForTesting, resetSupabaseClientForTesting } from '@/services/supabase/client';
 import { formatHostUptime, formatResourceBytes, normalizeAgentHealth } from '@/utils/agent-health';
-import { hostHealthPayload } from './ui/agent-health-fixtures';
+import { hostHealthPayload } from '../fixtures/ui/agent-health-fixtures';
 
 const originalUrl = process.env.EXPO_PUBLIC_ANALYSIS_API_URL;
 const getSession = jest.fn();

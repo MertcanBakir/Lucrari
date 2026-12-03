@@ -6,8 +6,8 @@ import { useWatchlistMembership } from '@/hooks/use-watchlist-membership';
 import { fetchMonthlyCalendarEvents } from '@/services/calendar/calendar-service';
 import * as portfolio from '@/services/portfolio/portfolio-ownership-service';
 import * as watchlist from '@/services/watchlist/watchlist-service';
-import { assetId, earnings } from '../ui/fixtures';
-import { deferred } from '../helpers/deferred';
+import { assetId, earnings } from '../fixtures/ui/fixtures';
+import { deferred } from '../fixtures/helpers/deferred';
 
 jest.mock('@/context/auth-context', () => ({ useAuth: jest.fn() }));
 jest.mock('@/services/calendar/calendar-service', () => ({ fetchMonthlyCalendarEvents: jest.fn() }));

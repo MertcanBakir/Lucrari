@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import * as Native from 'react-native';
 import { useAuth } from '@/context/auth-context';
 import { useAppTheme } from '@/context/theme-context';
-import { deferred } from '../helpers/deferred';
+import { deferred } from '../fixtures/helpers/deferred';
 import { Colors } from '@/constants/theme';
 import { useAgentHealth } from '@/hooks/use-agent-health';
 import { useAnalysisHealth } from '@/hooks/use-analysis-health';
@@ -14,7 +14,7 @@ import { useSystemHealth } from '@/hooks/use-system-health';
 import * as supabaseHealth from '@/services/supabase/health';
 import * as systemHealth from '@/services/system-health/system-health-service';
 import { evaluateOverallHealth } from '@/utils/system-health-formatters';
-import { date } from '../ui/fixtures';
+import { date } from '../fixtures/ui/fixtures';
 
 let mockFocused = true;
 let mockFocusCallback: (() => void) | undefined;

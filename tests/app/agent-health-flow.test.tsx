@@ -6,7 +6,7 @@ import { useAuth } from '@/context/auth-context';
 import { requestServerManagement, ServerManagementError } from '@/services/analysis/server-management-service';
 import { checkAnalysisHealth, fetchAgentHealth } from '@/services/analysis/analysis-service';
 import { normalizeAgentHealth } from '@/utils/agent-health';
-import { hostHealthPayload } from '../ui/agent-health-fixtures';
+import { hostHealthPayload } from '../fixtures/ui/agent-health-fixtures';
 
 jest.mock('expo-router', () => ({ useRouter: () => ({ back: jest.fn(), push: jest.fn() }) }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
