@@ -20,6 +20,8 @@ import { useMonthlyCalendar } from '@/hooks/use-monthly-calendar';
 import { usePortfolioCalendarOwnership } from '@/hooks/use-portfolio-calendar-ownership';
 import { useWatchlistMembership } from '@/hooks/use-watchlist-membership';
 import { useCalendarExport } from '@/hooks/use-calendar-export';
+import { useNetworkStatus } from '@/context/network-context';
+import { formatDateTime } from '@/utils/financial-formatters';
 import { useAppTheme } from '@/context/theme-context';
 import { Colors } from '@/constants/theme';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -33,6 +35,7 @@ import {
 } from '@/utils/calendar-event-filter';
 
 export default function HomeScreen() {
+  const { isOffline } = useNetworkStatus();
   const { colorScheme } = useAppTheme();
   const isDark = colorScheme === 'dark';
   const theme = Colors[isDark ? 'dark' : 'light'];
@@ -65,9 +68,10 @@ export default function HomeScreen() {
     error: calendarLoadError,
     hasLoadedSuccessfully: calendarHasLoaded,
     refetch: refetchCalendar,
+    lastSyncedAt: calendarSyncedAt,
   } = useMonthlyCalendar(viewYear, viewMonth, isEconomicNotification ? notificationPreferences.preferences?.timezone : undefined);
-  const isCalendarLoading = calendarLoading || (isEconomicNotification && notificationPreferences.loading);
-  const hasCalendarLoadedSuccessfully = calendarHasLoaded && (!isEconomicNotification || Boolean(notificationPreferences.preferences));
+  const isCalendarLoading = calendarLoading || (isEconomicNotification && !isOffline && notificationPreferences.loading);
+  const hasCalendarLoadedSuccessfully = calendarHasLoaded && (!isEconomicNotification || isOffline || Boolean(notificationPreferences.preferences));
   const calendarError = calendarLoadError || (isEconomicNotification ? notificationPreferences.error : null);
 
   // Fetch lightweight owned portfolio positions for "Portföyüm" filtering (strictly user-isolated)
@@ -110,14 +114,14 @@ export default function HomeScreen() {
   } = useCalendarExport({ dayIndicators: filteredDayIndicators, eventsByDate: filteredEventsByDate }, selectedDayDateKey, selectedDate);
   const selectedDayEvents: CalendarEventViewModel[] = useMemo(() => {
     const events = filteredEventsByDate[selectedDayDateKey] || [];
-    if (isEconomicNotification && !notificationPreferences.preferences) return [];
+    if (isEconomicNotification && !isOffline && !notificationPreferences.preferences) return [];
     if (focusedEvent && selectedDayDateKey === params.date) {
       return events.filter(event => focusedEvent.type === 'economic'
         ? event.id === `economic-${focusedEvent.id}`
         : event.id === `earnings-${focusedEvent.id}` && event.instrumentId === focusedEvent.instrument);
     }
     return events;
-  }, [filteredEventsByDate, selectedDayDateKey, focusedEvent, params.date, isEconomicNotification, notificationPreferences.preferences]);
+  }, [filteredEventsByDate, selectedDayDateKey, focusedEvent, params.date, isEconomicNotification, isOffline, notificationPreferences.preferences]);
 
   // Unambiguous pure view-state resolution
   const viewStateResolution = useMemo(() => {
@@ -207,6 +211,7 @@ export default function HomeScreen() {
             />
           </View>
         }>
+        {isOffline && <Text style={{ color: theme.text, padding: 12 }}>Çevrimdışı: Takvim ve listeler son kaydedilen verileri gösteriyor.{calendarSyncedAt ? ` Son güncelleme: ${formatDateTime(calendarSyncedAt)}` : ' Kayıtlı takvim verisi yok.'}</Text>}
         {/* Screen Title & Executive Badge */}
         <View style={styles.titleContainer}>
           <View>

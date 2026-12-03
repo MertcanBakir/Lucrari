@@ -1,3 +1,4 @@
+import { useNetworkStatus } from '@/context/network-context';
 /**
  * Lucrari — System and Data Health Detail Screen
  * 
@@ -28,6 +29,7 @@ import { useSystemHealth } from '@/hooks/use-system-health';
 import type { NormalizedJobHealthItem, SystemHealthSection } from '@/types/system-health';
 
 export default function SystemHealthScreen() {
+  const { isOffline } = useNetworkStatus();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const colorScheme = useColorScheme();
@@ -69,6 +71,7 @@ export default function SystemHealthScreen() {
         },
       ]}
     >
+      {isOffline && <Text style={{ color: theme.text, padding: 16 }}>İnternet bağlantısı yok</Text>}
       {/* Header Bar */}
       <View style={[styles.headerBar, { borderBottomColor: theme.borderSubtle }]}>
         <TouchableOpacity

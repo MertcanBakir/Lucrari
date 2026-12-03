@@ -1,6 +1,8 @@
 /** Live portfolio state, manual cash and transaction mutations. */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useNetworkStatus } from '@/context/network-context';
+import { readOfflineCache, writeOfflineCache } from '@/services/offline-cache';
 import { useAuth } from '@/context/auth-context';
 import { ensureAnonymousSession } from '@/services/auth/auth-service';
 import {
@@ -53,7 +55,11 @@ function sanitizePortfolioErrorMessage(error: unknown): string {
 }
 
 export function usePortfolio() {
-  const { user } = useAuth();
+  const { user, isAuthReady } = useAuth();
+  const { isOffline } = useNetworkStatus();
+  const userId = user?.id ?? null;
+  const ownerRef = useRef(userId);
+  ownerRef.current = userId;
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [positions, setPositions] = useState<PortfolioPosition[]>([]);
   const [cash, setCash] = useState<PortfolioCash | null>(null);
@@ -63,6 +69,7 @@ export function usePortfolio() {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [isStale, setIsStale] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadedOwner, setLoadedOwner] = useState<string | null>(null);
   const [lastFetchedTimestamp, setLastFetchedTimestamp] = useState<number>(0);
 
   // Request sequence counter and mount flag to prevent race conditions & unmount state updates
@@ -90,6 +97,8 @@ export function usePortfolio() {
     }
 
     try {
+      if (!userId) throw new Error('Kullanıcı oturumu doğrulanamadı.');
+      if (isOffline) throw new Error('İnternet bağlantısı yok');
       // 1. Ensure user is authenticated (anonymous session)
       const authResult = await ensureAnonymousSession();
       if (!authResult.user) {
@@ -99,14 +108,16 @@ export function usePortfolio() {
       // 2. Ensure default portfolio exists
       const userPortfolio = await ensureDefaultPortfolio(authResult.user.id);
 
-      if (!isMountedRef.current || currentRequestId !== requestIdRef.current) return;
+      if (!isMountedRef.current || currentRequestId !== requestIdRef.current || ownerRef.current !== userId) return;
       setPortfolio(userPortfolio);
 
       // 3. Fetch positions, cash state, and live FX rate via deduplicated in-flight fetcher
       const combined = await fetchPortfolioDataCombined(userPortfolio.id, { forceRefresh });
 
-      if (!isMountedRef.current || currentRequestId !== requestIdRef.current) return;
+      if (!isMountedRef.current || currentRequestId !== requestIdRef.current || ownerRef.current !== userId) return;
 
+      setLoadedOwner(userId);
+      void writeOfflineCache(userId, 'portfolio', { portfolio: userPortfolio, ...combined });
       setPositions(combined.positions);
       setCash(combined.cash);
       setRealizedPnl(combined.realizedPnl);
@@ -136,6 +147,17 @@ export function usePortfolio() {
 
       const friendlyMessage = sanitizePortfolioErrorMessage(err);
       setError(friendlyMessage);
+      let hasCached = false;
+      if (userId) {
+        const cached = await readOfflineCache<{ portfolio: Portfolio; positions: PortfolioPosition[]; cash: PortfolioCash | null; realizedPnl: PortfolioRealizedPnl | null; fxRateInfo: FxRateInfo | null }>(userId, 'portfolio');
+        if (cached && ownerRef.current === userId && currentRequestId === requestIdRef.current) {
+          hasCached = true;
+          setPortfolio(cached.data.portfolio); setPositions(cached.data.positions); setCash(cached.data.cash);
+          setRealizedPnl(cached.data.realizedPnl); setFxRateInfo(cached.data.fxRateInfo);
+          setLoadedOwner(userId); lastFetchedTimestampRef.current = Date.parse(cached.lastSyncedAt); setLastFetchedTimestamp(lastFetchedTimestampRef.current);
+        }
+      }
+      if (lastFetchedTimestampRef.current > 0 || hasCached) setIsStale(true);
 
       // If we already have existing cached data (or previous successful fetch), retain it and flag as stale
       if (lastFetchedTimestampRef.current > 0) {
@@ -147,12 +169,16 @@ export function usePortfolio() {
         setIsRefreshing(false);
       }
     }
-  }, []);
+  }, [isOffline, userId]);
 
   // Initial load on mount and when user session changes
   useEffect(() => {
-    loadPortfolioData(false, false);
-  }, [user?.id, loadPortfolioData]);
+    ++requestIdRef.current;
+    setPortfolio(null); setPositions([]); setCash(null); setRealizedPnl(null); setFxRateInfo(null);
+    setLoadedOwner(null); setLastFetchedTimestamp(0); lastFetchedTimestampRef.current = 0;
+    if (isAuthReady) void loadPortfolioData(false, false);
+    else setIsLoading(false);
+  }, [userId, isAuthReady, loadPortfolioData]);
 
   // Reactive subscription to all global portfolio mutations (single invalidation strategy)
   useEffect(() => {
@@ -172,8 +198,8 @@ export function usePortfolio() {
 
   // Computed Portfolio Aggregate Metrics using pure financial math domain functions
   const stats = useMemo<PortfolioStats>(() => {
-    return calculatePortfolioStats(positions, cash, fxRateInfo, realizedPnl);
-  }, [positions, cash, fxRateInfo, realizedPnl]);
+    return calculatePortfolioStats(loadedOwner === userId ? positions : [], loadedOwner === userId ? cash : null, loadedOwner === userId ? fxRateInfo : null, loadedOwner === userId ? realizedPnl : null);
+  }, [positions, cash, fxRateInfo, realizedPnl, loadedOwner, userId]);
 
   // Dynamic Allocation Breakdown Items
   const allocationItems = useMemo<AllocationItem[]>(() => {
@@ -181,15 +207,17 @@ export function usePortfolio() {
   }, [stats]);
 
   const updateCash = useCallback(async (tryBalance: number, usdBalance: number) => {
+    if (isOffline) throw new Error('İşlem için internet bağlantısı gerekli.');
     if (!portfolio) throw new Error('Aktif portföy bulunamadı.');
     await setPortfolioCash({ portfolioId: portfolio.id, tryBalance, usdBalance });
-  }, [portfolio]);
+  }, [portfolio, isOffline]);
 
   /**
    * Adds a transaction. Invalidation is automatically dispatched via notifyPortfolioChanged.
    */
   const addTransaction = useCallback(
     async (params: Omit<RecordTransactionParams, 'portfolioId'>): Promise<TransactionRecordResult> => {
+      if (isOffline) throw new Error('İşlem için internet bağlantısı gerekli.');
       if (!portfolio) {
         throw new Error('Aktif portföy bulunamadı.');
       }
@@ -199,7 +227,7 @@ export function usePortfolio() {
         portfolioId: portfolio.id,
       });
     },
-    [portfolio]
+    [portfolio, isOffline]
   );
 
   /**
@@ -207,27 +235,29 @@ export function usePortfolio() {
    */
   const reverseTx = useCallback(
     async (params: ReverseTransactionParams) => {
+      if (isOffline) throw new Error('İşlem için internet bağlantısı gerekli.');
       return await reverseTransaction(params);
     },
-    []
+    [isOffline]
   );
 
   /** Live portfolio state, manual cash and transaction mutations. */
   const resetInvestments = useCallback(async (params: ResetInvestmentsParams): Promise<ResetInvestmentsResult> => {
+    if (isOffline) throw new Error('İşlem için internet bağlantısı gerekli.');
     return await resetMyInvestments(params);
-  }, []);
+  }, [isOffline]);
 
   return {
-    portfolio,
-    positions,
-    cash,
-    fxRateInfo,
-    usdTryRate: fxRateInfo?.rate ?? null,
+    portfolio: loadedOwner === userId ? portfolio : null,
+    positions: loadedOwner === userId ? positions : [],
+    cash: loadedOwner === userId ? cash : null,
+    fxRateInfo: loadedOwner === userId ? fxRateInfo : null,
+    usdTryRate: loadedOwner === userId ? fxRateInfo?.rate ?? null : null,
     stats,
     allocationItems,
     isLoading,
     isRefreshing,
-    isStale,
+    isStale: isStale || isOffline,
     error,
     lastFetchedTimestamp,
     refreshPortfolio,

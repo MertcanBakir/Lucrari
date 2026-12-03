@@ -3,7 +3,9 @@ import { useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { useNetworkStatus } from '@/context/network-context';
 import { useAuth } from '@/context/auth-context';
+import { useAnalysisAvailability } from '@/hooks/use-analysis-availability';
 import { useAnalysisConnections } from '@/hooks/use-analysis-connections';
 import {
   fetchAnalysisHistory,
@@ -14,6 +16,12 @@ import {
   isModelNotAllowedError,
   startAnalysis,
 } from '@/services/analysis/analysis-service';
+import {
+  clearAnalysisReportCache,
+  loadAnalysisReportCache,
+  saveAnalysisReportCache,
+  type AnalysisReportCacheSnapshot,
+} from '@/services/analysis/analysis-report-cache';
 import type {
   AnalysisCreateInput,
   AnalysisHistoryResult,
@@ -55,6 +63,7 @@ function mergeHistoryItem(items: AnalysisRecord[], incoming: AnalysisRecord): An
 
 export interface UseAnalysisResult {
   userId: string | null;
+  availability: ReturnType<typeof useAnalysisAvailability>;
   connections: ReturnType<typeof useAnalysisConnections>;
   isAuthReady: boolean;
   isAuthenticated: boolean;
@@ -65,6 +74,7 @@ export interface UseAnalysisResult {
   providersError: string | null;
   isAccessDenied: boolean;
   history: AnalysisRecord[];
+  cachedReports: AnalysisReportCacheSnapshot;
   historyTotalCount: number | null;
   isHistoryLoading: boolean;
   isHistoryRefreshing: boolean;
@@ -92,8 +102,15 @@ export interface UseAnalysisResult {
 
 export function useAnalysis(): UseAnalysisResult {
   const { userId, isAuthReady, isAuthenticated, retryAuth } = useAuth();
+  const { isOffline } = useNetworkStatus();
   const isFocused = useIsFocused();
-  const connections = useAnalysisConnections(isAuthReady && isAuthenticated ? userId : null, isFocused);
+  const [isAppActive, setIsAppActive] = useState(AppState.currentState === 'active');
+  const availability = useAnalysisAvailability(isFocused, isAppActive);
+  const isApiReady = availability.ready && !isOffline;
+  const refreshAvailability = availability.refresh;
+  const connections = useAnalysisConnections(
+    isAuthReady && isAuthenticated && isApiReady ? userId : null, isFocused
+  );
   const refreshConnections = connections.refresh;
 
   const [providers, setProviders] = useState<AnalysisProvidersResult | null>(null);
@@ -103,6 +120,8 @@ export function useAnalysis(): UseAnalysisResult {
   const [isAccessDenied, setIsAccessDenied] = useState(false);
 
   const [history, setHistory] = useState<AnalysisRecord[]>([]);
+  const [cachedReports, setCachedReports] = useState<AnalysisReportCacheSnapshot>({ items: [], lastSyncedAt: null });
+  const [cacheLoadedUserId, setCacheLoadedUserId] = useState<string | null>(null);
   const [historyTotalCount, setHistoryTotalCount] = useState<number | null>(null);
   const [hasMoreHistory, setHasMoreHistory] = useState(false);
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
@@ -119,11 +138,11 @@ export function useAnalysis(): UseAnalysisResult {
 
   const [isStarting, setIsStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
-  const [isAppActive, setIsAppActive] = useState(AppState.currentState === 'active');
   const [pollRetryNonce, setPollRetryNonce] = useState(0);
 
   const activeUserRef = useRef<string | null>(userId);
   const historyRequestTokenRef = useRef(0);
+  const providersRequestTokenRef = useRef(0);
   const selectedRequestTokenRef = useRef(0);
   const trackedRequestTokenRef = useRef(0);
   const trackedAnalysisIdRef = useRef<string | null>(null);
@@ -135,6 +154,20 @@ export function useAnalysis(): UseAnalysisResult {
   const historyOffsetRef = useRef(0);
   const hasMoreHistoryRef = useRef(false);
   const isLoadingMoreRef = useRef(false);
+  const inFlightReadsRef = useRef(new Set<AbortController>());
+  const cacheOwnerRef = useRef<string | null>(null);
+  const cacheSyncTokenRef = useRef(0);
+  const cachedReportsRef = useRef<AnalysisReportCacheSnapshot>({ items: [], lastSyncedAt: null });
+
+  const startRead = useCallback(() => {
+    const controller = new AbortController();
+    inFlightReadsRef.current.add(controller);
+    return controller;
+  }, []);
+
+  const finishRead = useCallback((controller: AbortController) => {
+    inFlightReadsRef.current.delete(controller);
+  }, []);
 
   useEffect(() => {
     historyRef.current = history;
@@ -171,29 +204,33 @@ export function useAnalysis(): UseAnalysisResult {
 
   const loadProviders = useCallback(async (forceRefresh = false) => {
     const requestUserId = activeUserRef.current;
-    if (!requestUserId) return;
+    if (!requestUserId || !isApiReady) return;
+    const requestToken = ++providersRequestTokenRef.current;
+    const controller = startRead();
     setIsProvidersLoading(true);
     setProvidersError(null);
     try {
       const result = await fetchAnalysisProviders({
         userId: requestUserId,
         forceRefresh,
+        signal: controller.signal,
       });
-      if (activeUserRef.current !== requestUserId) return;
+      if (activeUserRef.current !== requestUserId || requestToken !== providersRequestTokenRef.current) return;
       setProviders(result);
       setIsAccessDenied(false);
       setProvidersUserId(requestUserId);
       setProvidersError(getAnalysisModelCatalogError(result));
     } catch (error) {
-      if (activeUserRef.current !== requestUserId) return;
+      if (activeUserRef.current !== requestUserId || requestToken !== providersRequestTokenRef.current) return;
       setProviders(null);
       setProvidersUserId(null);
       setProvidersError(safeMessage(error));
       setIsAccessDenied(isAnalysisApiError(error) && error.status === 403);
     } finally {
-      if (activeUserRef.current === requestUserId) setIsProvidersLoading(false);
+      finishRead(controller);
+      if (activeUserRef.current === requestUserId && requestToken === providersRequestTokenRef.current) setIsProvidersLoading(false);
     }
-  }, []);
+  }, [finishRead, isApiReady, startRead]);
 
   const refreshProviders = useCallback(
     async () => loadProviders(true),
@@ -213,14 +250,28 @@ export function useAnalysis(): UseAnalysisResult {
     setHasMoreHistory(page.hasMore);
   }, []);
 
+  const cacheReport = useCallback(async (requestUserId: string, record: AnalysisRecord, report: AnalysisReport, controller: AbortController) => {
+    try {
+      const snapshot = await saveAnalysisReportCache(requestUserId, record, report,
+        () => !controller.signal.aborted && activeUserRef.current === requestUserId);
+      if (!controller.signal.aborted && activeUserRef.current === requestUserId && snapshot.lastSyncedAt) {
+        cachedReportsRef.current = snapshot;
+        setCachedReports(snapshot);
+      }
+    } catch (error) {
+      log.warn('analysis.cache.write_failed', { message: 'Analysis report cache write failed.', error });
+    }
+  }, []);
+
   const loadHistory = useCallback(
     async (options: { append?: boolean; refresh?: boolean } = {}) => {
       const requestUserId = activeUserRef.current;
-      if (!requestUserId) return;
+      if (!requestUserId || !isApiReady) return;
       const append = options.append === true;
       if (append && (isLoadingMoreRef.current || !hasMoreHistoryRef.current)) return;
       const requestOffset = append ? historyOffsetRef.current : 0;
       const requestToken = ++historyRequestTokenRef.current;
+      const controller = startRead();
 
       if (append) {
         isLoadingMoreRef.current = true;
@@ -235,7 +286,7 @@ export function useAnalysis(): UseAnalysisResult {
       }
 
       try {
-        const page = await fetchAnalysisHistory(HISTORY_PAGE_SIZE, requestOffset);
+        const page = await fetchAnalysisHistory(HISTORY_PAGE_SIZE, requestOffset, controller.signal);
         if (
           requestToken !== historyRequestTokenRef.current ||
           activeUserRef.current !== requestUserId
@@ -252,7 +303,9 @@ export function useAnalysis(): UseAnalysisResult {
         }
         if (append) setLoadMoreError(safeMessage(error));
         else setHistoryError(safeMessage(error));
+        if (isAnalysisApiError(error) && error.status === 403) setIsAccessDenied(true);
       } finally {
+        finishRead(controller);
         if (
           requestToken === historyRequestTokenRef.current &&
           activeUserRef.current === requestUserId
@@ -264,7 +317,7 @@ export function useAnalysis(): UseAnalysisResult {
         }
       }
     },
-    [applyHistoryPage]
+    [applyHistoryPage, finishRead, isApiReady, startRead]
   );
 
   const trackAnalysis = useCallback(
@@ -295,8 +348,9 @@ export function useAnalysis(): UseAnalysisResult {
   const loadSelectedAnalysis = useCallback(
     async (analysisId: string, showLoading = false) => {
       const requestUserId = activeUserRef.current;
-      if (!requestUserId) return;
+      if (!requestUserId || !isApiReady) return;
       const requestToken = ++selectedRequestTokenRef.current;
+      const controller = startRead();
       if (showLoading) setIsSelectedLoading(true);
       setSelectedError(null);
 
@@ -305,7 +359,7 @@ export function useAnalysis(): UseAnalysisResult {
           message: 'Analysis selection polling.',
           context: { analysisId, generation: requestToken }
         });
-        const status = await fetchAnalysisStatus(analysisId);
+        const status = await fetchAnalysisStatus(analysisId, controller.signal);
         if (
           requestToken !== selectedRequestTokenRef.current ||
           activeUserRef.current !== requestUserId
@@ -330,7 +384,7 @@ export function useAnalysis(): UseAnalysisResult {
             message: 'Analysis report requested.',
             context: { analysisId, ticker: status.ticker }
           });
-          const report = await fetchAnalysisReport(analysisId);
+          const report = await fetchAnalysisReport(analysisId, controller.signal);
           if (
             requestToken !== selectedRequestTokenRef.current ||
             activeUserRef.current !== requestUserId
@@ -350,6 +404,7 @@ export function useAnalysis(): UseAnalysisResult {
           });
           selectedAnalysisRef.current = status;
           setSelectedReport(report);
+          await cacheReport(requestUserId, status, report, controller);
           stopTrackingAnalysis(analysisId);
         } else if (isAnalysisActive(status)) {
           trackAnalysis(status);
@@ -372,6 +427,7 @@ export function useAnalysis(): UseAnalysisResult {
           setPollRetryNonce((value) => value + 1);
         }
       } finally {
+        finishRead(controller);
         if (
           requestToken === selectedRequestTokenRef.current &&
           activeUserRef.current === requestUserId
@@ -380,21 +436,22 @@ export function useAnalysis(): UseAnalysisResult {
         }
       }
     },
-    [stopTrackingAnalysis, trackAnalysis]
+    [cacheReport, finishRead, isApiReady, startRead, stopTrackingAnalysis, trackAnalysis]
   );
 
   const pollTrackedAnalysis = useCallback(
     async (analysisId: string) => {
       const requestUserId = activeUserRef.current;
-      if (!requestUserId || trackedAnalysisIdRef.current !== analysisId) return;
+      if (!requestUserId || !isApiReady || trackedAnalysisIdRef.current !== analysisId) return;
       const requestToken = ++trackedRequestTokenRef.current;
+      const controller = startRead();
 
       try {
         log.debug('analysis.background.polling', {
           message: 'Analysis background polling.',
           context: { analysisId, generation: requestToken }
         });
-        const status = await fetchAnalysisStatus(analysisId);
+        const status = await fetchAnalysisStatus(analysisId, controller.signal);
         if (
           requestToken !== trackedRequestTokenRef.current ||
           trackedAnalysisIdRef.current !== analysisId ||
@@ -416,22 +473,14 @@ export function useAnalysis(): UseAnalysisResult {
         }
 
         if (isAnalysisSuccessful(status)) {
-          if (isSelected) {
-            try {
-              const report = await fetchAnalysisReport(analysisId);
-              if (
-                requestToken === trackedRequestTokenRef.current &&
-                trackedAnalysisIdRef.current === analysisId &&
-                selectedAnalysisRef.current?.id === analysisId &&
-                activeUserRef.current === requestUserId
-              ) {
-                setSelectedReport(report);
-              }
-            } catch (error) {
-              if (selectedAnalysisRef.current?.id === analysisId) {
-                setSelectedError(safeMessage(error));
-              }
+          try {
+            const report = await fetchAnalysisReport(analysisId, controller.signal);
+            if (requestToken === trackedRequestTokenRef.current && activeUserRef.current === requestUserId && !controller.signal.aborted) {
+              if (selectedAnalysisRef.current?.id === analysisId) setSelectedReport(report);
+              await cacheReport(requestUserId, status, report, controller);
             }
+          } catch (error) {
+            if (selectedAnalysisRef.current?.id === analysisId) setSelectedError(safeMessage(error));
           }
           stopTrackingAnalysis(analysisId);
           return;
@@ -461,13 +510,25 @@ export function useAnalysis(): UseAnalysisResult {
           setSelectedError(safeMessage(error));
         }
         setPollRetryNonce((value) => value + 1);
+      } finally {
+        finishRead(controller);
       }
     },
-    [stopTrackingAnalysis]
+    [cacheReport, finishRead, isApiReady, startRead, stopTrackingAnalysis]
   );
 
   const openAnalysis = useCallback(
     async (record: AnalysisRecord) => {
+      if (!isApiReady) {
+        const cached = cachedReports.items.find((item) => item.record.id === record.id);
+        if (cached) {
+          selectedAnalysisRef.current = cached.record;
+          setSelectedAnalysis(cached.record);
+          setSelectedReport(cached.report);
+          setSelectedError(null);
+        }
+        return;
+      }
       log.info('analysis.detail.opened', {
         message: 'Analysis detail opened.',
         context: { analysisId: record.id, ticker: record.ticker, status: record.status, stage: record.stage }
@@ -482,7 +543,7 @@ export function useAnalysis(): UseAnalysisResult {
       if (isAnalysisActive(record)) trackAnalysis(record);
       await loadSelectedAnalysis(record.id, true);
     },
-    [loadSelectedAnalysis, trackAnalysis]
+    [cachedReports.items, isApiReady, loadSelectedAnalysis, trackAnalysis]
   );
 
   const closeAnalysis = useCallback(() => {
@@ -495,13 +556,14 @@ export function useAnalysis(): UseAnalysisResult {
   }, []);
 
   const refreshSelected = useCallback(async () => {
-    if (selectedAnalysis) await loadSelectedAnalysis(selectedAnalysis.id, true);
-  }, [loadSelectedAnalysis, selectedAnalysis]);
+    if (isApiReady && selectedAnalysis) await loadSelectedAnalysis(selectedAnalysis.id, true);
+  }, [isApiReady, loadSelectedAnalysis, selectedAnalysis]);
 
   const executeStart = useCallback(
     async (intent: AnalysisStartIntent): Promise<boolean> => {
       if (startOperationRef.current) return false;
       const requestUserId = activeUserRef.current;
+      if (!isApiReady) return false;
       if (!requestUserId) {
         setStartError('Analiz başlatmak için oturum doğrulanmalıdır.');
         return false;
@@ -554,7 +616,7 @@ export function useAnalysis(): UseAnalysisResult {
         }
       }
     },
-    [loadHistory, refreshConnections, refreshProviders, trackAnalysis]
+    [isApiReady, loadHistory, refreshConnections, refreshProviders, trackAnalysis]
   );
 
   const startNewAnalysis = useCallback(
@@ -577,12 +639,71 @@ export function useAnalysis(): UseAnalysisResult {
   }, []);
 
   const refreshDashboard = useCallback(async () => {
+    if (!isApiReady) {
+      await refreshAvailability();
+      return;
+    }
     await Promise.all([refreshProviders(), refreshConnections(), loadHistory({ refresh: true })]);
-  }, [loadHistory, refreshConnections, refreshProviders]);
+  }, [isApiReady, loadHistory, refreshAvailability, refreshConnections, refreshProviders]);
 
   useEffect(() => {
+    if (!isAuthReady) return;
+    let cancelled = false;
+    const previousOwner = cacheOwnerRef.current;
+    cacheOwnerRef.current = userId;
+    cachedReportsRef.current = { items: [], lastSyncedAt: null };
+    setCachedReports({ items: [], lastSyncedAt: null });
+    setCacheLoadedUserId(null);
+    const load = async () => {
+      try {
+        if (!userId || (previousOwner && previousOwner !== userId)) await clearAnalysisReportCache();
+        if (!userId) return;
+        const snapshot = await loadAnalysisReportCache(userId);
+        if (!cancelled && activeUserRef.current === userId) {
+          cachedReportsRef.current = snapshot;
+          setCachedReports(snapshot);
+          setCacheLoadedUserId(userId);
+        }
+      } catch (error) {
+        log.warn('analysis.cache.read_failed', { message: 'Analysis report cache read failed.', error });
+      }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, [isAuthReady, userId]);
+
+  useEffect(() => {
+    if (!isFocused || !isAppActive || !isApiReady || !userId || cacheLoadedUserId !== userId || isAccessDenied || providersUserId !== userId || history.length === 0) return;
+    const candidates = history.filter(isAnalysisSuccessful)
+      .sort((a, b) => Date.parse(b.finishedAt ?? b.createdAt) - Date.parse(a.finishedAt ?? a.createdAt))
+      .slice(0, 3);
+    const token = ++cacheSyncTokenRef.current;
+    const controller = startRead();
+    const sync = async () => {
+      for (const record of candidates) {
+        if (controller.signal.aborted || activeUserRef.current !== userId || token !== cacheSyncTokenRef.current) break;
+        if (cachedReportsRef.current.items.some((item) => item.record.id === record.id)) continue;
+        try {
+          const report = await fetchAnalysisReport(record.id, controller.signal);
+          if (controller.signal.aborted || activeUserRef.current !== userId || token !== cacheSyncTokenRef.current) break;
+          await cacheReport(userId, record, report, controller);
+        } catch (error) {
+          if (!controller.signal.aborted) log.warn('analysis.cache.sync_failed', { message: 'Analysis report cache sync failed.', context: { analysisId: record.id }, error });
+        }
+      }
+      finishRead(controller);
+    };
+    void sync();
+    return () => { controller.abort(); finishRead(controller); };
+  }, [cacheLoadedUserId, cacheReport, finishRead, history, isAccessDenied, isApiReady, isAppActive, isFocused, providersUserId, startRead, userId]);
+
+  useEffect(() => {
+    const inFlightReads = inFlightReadsRef.current;
+    for (const controller of inFlightReads) controller.abort();
+    inFlightReads.clear();
     activeUserRef.current = userId;
     ++historyRequestTokenRef.current;
+    ++providersRequestTokenRef.current;
     ++selectedRequestTokenRef.current;
     ++trackedRequestTokenRef.current;
     trackedAnalysisIdRef.current = null;
@@ -598,6 +719,9 @@ export function useAnalysis(): UseAnalysisResult {
     hasMoreHistoryRef.current = false;
     isLoadingMoreRef.current = false;
     setHistoryError(null);
+    setIsHistoryLoading(false);
+    setIsHistoryRefreshing(false);
+    setIsLoadingMore(false);
     setProviders(null);
     setProvidersUserId(null);
     setIsProvidersLoading(false);
@@ -606,10 +730,11 @@ export function useAnalysis(): UseAnalysisResult {
     setSelectedAnalysis(null);
     setSelectedReport(null);
     setSelectedError(null);
+    setIsSelectedLoading(false);
     setTrackedAnalysisId(null);
     setStartError(null);
 
-    if (!isAuthReady || !userId) return;
+    if (!isAuthReady || !userId || !isApiReady) return;
 
     loadProviders();
     loadHistory();
@@ -632,13 +757,10 @@ export function useAnalysis(): UseAnalysisResult {
 
     return () => {
       cancelled = true;
+      for (const controller of inFlightReads) controller.abort();
+      inFlightReads.clear();
     };
-  }, [isAuthReady, loadHistory, loadProviders, loadSelectedAnalysis, userId]);
-
-  useEffect(() => {
-    if (!isFocused || !isAppActive || !isAuthReady || !userId) return;
-    void loadProviders();
-  }, [isAppActive, isAuthReady, isFocused, loadProviders, userId]);
+  }, [isAuthReady, isApiReady, loadHistory, loadProviders, userId]);
 
   useEffect(() => {
     if (!userId || trackedAnalysisIdRef.current) return;
@@ -650,6 +772,7 @@ export function useAnalysis(): UseAnalysisResult {
     if (
       !isFocused ||
       !isAppActive ||
+      !isApiReady ||
       !trackedAnalysisId
     ) {
       return;
@@ -661,10 +784,11 @@ export function useAnalysis(): UseAnalysisResult {
       pollTrackedAnalysis(trackedAnalysisId);
     }, delay);
     return () => clearTimeout(timer);
-  }, [isAppActive, isFocused, pollRetryNonce, pollTrackedAnalysis, trackedAnalysisId]);
+  }, [isAppActive, isApiReady, isFocused, pollRetryNonce, pollTrackedAnalysis, trackedAnalysisId]);
 
   return {
     userId,
+    availability,
     connections,
     isAuthReady,
     isAuthenticated,
@@ -675,6 +799,7 @@ export function useAnalysis(): UseAnalysisResult {
     providersError,
     isAccessDenied,
     history,
+    cachedReports,
     historyTotalCount,
     isHistoryLoading,
     isHistoryRefreshing,

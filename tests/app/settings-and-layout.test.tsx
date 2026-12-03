@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert, Platform } from 'react-native';
+import * as Network from 'expo-network';
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import * as Haptics from 'expo-haptics';
@@ -169,4 +170,21 @@ it('opens notification preferences from the menu', () => {
 
 it('configures a short fade for the native splash transition', () => {
   expect(initialSplashOptions).toEqual({ duration: 300, fade: true });
+});
+
+
+it('retries a missing session after the network comes back', async () => {
+  const retryAuth = jest.fn().mockResolvedValue(undefined);
+  let networkListener: ((state: { isConnected: boolean; isInternetReachable: boolean }) => void) | undefined;
+  jest.mocked(Network.getNetworkStateAsync).mockResolvedValue({ isConnected: false, isInternetReachable: false });
+  jest.mocked(Network.addNetworkStateListener).mockImplementation((listener) => {
+    networkListener = listener;
+    return { remove: jest.fn() } as ReturnType<typeof Network.addNetworkStateListener>;
+  });
+  auth.mockReturnValue({ isAuthReady: true, isAuthenticated: false, userId: 'user-a', retryAuth } as unknown as ReturnType<typeof useAuth>);
+  render(<RootLayout />);
+  await waitFor(() => expect(screen.getByText(/Çevrimdışı mod/)).toBeOnTheScreen());
+  await act(async () => networkListener?.({ isConnected: true, isInternetReachable: true }));
+  await waitFor(() => expect(retryAuth).toHaveBeenCalledTimes(1));
+  expect(screen.queryByText(/Çevrimdışı mod/)).toBeNull();
 });

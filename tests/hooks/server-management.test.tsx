@@ -61,6 +61,31 @@ it.each([401, 403, 503])('handles %s and retry', async status => {
   expect(hook.result.current.denied).toBe(status === 403);
   await act(async () => hook.result.current.refresh()); expect(hook.result.current.state).toBe('stopped');
 });
+it('uses one public health probe for a non-owner after management returns 403', async () => {
+  load.mockRejectedValue(new ServerManagementError('Forbidden', 403));
+  const hook = renderHook(() => useServerManagement(false, true));
+  await act(async () => {});
+  expect(hook.result.current.denied).toBe(true);
+  expect(hook.result.current.apiReady).toBe(true);
+  expect(health).toHaveBeenCalledTimes(1);
+  await act(async () => jest.advanceTimersByTime(60_000));
+  expect(health).toHaveBeenCalledTimes(1);
+  expect(load).toHaveBeenCalledTimes(1);
+});
+it('rechecks a running server for Agent without requesting host resources', async () => {
+  load.mockResolvedValueOnce('running').mockResolvedValue('stopped');
+  const hook = renderHook(() => useServerManagement(false, true, true));
+  await act(async () => {});
+  expect(hook.result.current.apiReady).toBe(true);
+  await act(async () => jest.advanceTimersByTime(59_999));
+  expect(load).toHaveBeenCalledTimes(1);
+  await act(async () => jest.advanceTimersByTime(1));
+  expect(hook.result.current.state).toBe('stopped');
+  expect(health).toHaveBeenCalledTimes(1);
+  expect(fetchAgentHealth).not.toHaveBeenCalled();
+  await act(async () => jest.advanceTimersByTime(24_000));
+  expect(load).toHaveBeenCalledTimes(2);
+});
 it('bounds transitions and cleans up on blur/background/account change', async () => {
   load.mockResolvedValue('pending');
   const hook = renderHook(useServerManagement); await act(async () => {});
@@ -134,7 +159,7 @@ it('starts a fresh bounded readiness window when a healthy API later becomes unr
   expect(hook.result.current.apiReady).toBe(true);
   jest.setSystemTime(Date.now() + 10 * 60_000);
   jest.mocked(fetchAgentHealth).mockRejectedValue(new Error('offline'));
-  await act(async () => jest.advanceTimersByTime(12_000));
+  await act(async () => jest.advanceTimersByTime(60_000));
   expect(hook.result.current.state).toBe('running');
   expect(hook.result.current.apiMessage).toBe('API’ye henüz ulaşılamıyor');
   expect(hook.result.current.error).toBeNull();

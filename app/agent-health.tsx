@@ -1,4 +1,5 @@
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useNetworkStatus } from '@/context/network-context';
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -24,6 +25,7 @@ const messages = {
 export default function AgentHealthScreen() {
   const { colorScheme } = useAppTheme();
   const theme = Colors[colorScheme];
+  const { isOffline } = useNetworkStatus();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const health = useAgentHealth(true);
@@ -36,17 +38,14 @@ export default function AgentHealthScreen() {
           <IconSymbol name="chevron.left" size={18} color={theme.text} />
         </TouchableOpacity>
         <Text style={[styles.title, { color: theme.text }]}>Agent servisi</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Agent durumunu yenile" disabled={health.isRefreshing}
-          onPress={() => { void health.refresh(); }} style={[styles.button, { backgroundColor: theme.surfaceHighlight }]}>
-          {health.isRefreshing ? <ActivityIndicator color={theme.tint} /> : <IconSymbol name="arrow.clockwise" size={18} color={theme.tint} />}
-        </TouchableOpacity>
+        <View style={styles.headerSpacer} />
       </View>
       <ScrollView contentContainerStyle={styles.content} refreshControl={
         <RefreshControl refreshing={health.isRefreshing} onRefresh={() => { void health.refresh(); }} tintColor={theme.tint} />
       }>
-        <ServerManagementCard server={health.server} />
+        {!isOffline && <ServerManagementCard server={health.server} />}
         <Text accessibilityLiveRegion="polite" style={[styles.status, { color: health.status === 'unreachable' ? theme.negative : theme.text }]}>
-          {messages[health.status]}
+          {isOffline ? 'İnternet bağlantısı yok' : messages[health.status]}
         </Text>
         {health.status === 'online' && <AgentHealthCard resources={health.report?.resources ?? null} />}
         {health.checkedAt && <Text style={[styles.detail, { color: theme.textSecondary }]}>
@@ -64,6 +63,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1, gap: 12 },
   button: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  headerSpacer: { width: 36 },
   title: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '800' },
   content: { padding: 16, gap: 16, paddingBottom: 32 },
   status: { fontSize: 16, fontWeight: '600', lineHeight: 24 },

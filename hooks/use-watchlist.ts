@@ -7,6 +7,8 @@
  */
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useNetworkStatus } from '@/context/network-context';
+import { readOfflineCache, writeOfflineCache } from '@/services/offline-cache';
 import { useAuth } from '@/context/auth-context';
 import {
   fetchWatchlistPage,
@@ -58,6 +60,7 @@ export interface UseWatchlistReturn {
   isLoading: boolean;
   isPageLoading: boolean;
   isStale: boolean;
+  lastSyncedAt?: string | null;
   error: Error | null;
   hasLoadedSuccessfully: boolean;
   viewState: WatchlistViewStateResolution;
@@ -79,6 +82,8 @@ export interface UseWatchlistReturn {
 
 export function useWatchlist(): UseWatchlistReturn {
   const { userId, isAuthReady, error: authError, retryAuth } = useAuth();
+  const { isOffline } = useNetworkStatus();
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   const currentUserIdRef = useRef<string | null>(userId);
   currentUserIdRef.current = userId;
@@ -270,6 +275,7 @@ export function useWatchlist(): UseWatchlistReturn {
       }
 
       try {
+        if (isOffline) throw new Error('İnternet bağlantısı yok');
         const result = await fetchWatchlistPage({
           limit: WATCHLIST_PAGE_SIZE,
           offset,
@@ -303,6 +309,8 @@ export function useWatchlist(): UseWatchlistReturn {
             }
           }
 
+          void writeOfflineCache(activeUserId, 'watchlist-page', result, String(targetPageIndex));
+          setLastSyncedAt(new Date().toISOString());
           setRawState({
             stateUserId: result.userId,
             committedPageIndex: targetPageIndex,
@@ -337,17 +345,21 @@ export function useWatchlist(): UseWatchlistReturn {
             return loadPage(targetPageIndex - 1, true);
           }
 
+          const cached = await readOfflineCache<NonNullable<UserScopedWatchlistRawState['pageResult']>>(activeUserId, 'watchlist-page', String(targetPageIndex));
+          if (!isMountedRef.current || currentUserIdRef.current !== activeUserId || pageRequestIdRef.current !== currentRequestId) return;
+          if (cached) setLastSyncedAt(cached.lastSyncedAt);
           setRawState((prev) => ({
             ...prev,
+            ...(cached ? { pageResult: cached.data, committedPageIndex: targetPageIndex, hasLoadedSuccessfully: true, isStale: true } : {}),
             failedPageIndex: targetPageIndex,
             isLoading: false,
             isPageLoading: false,
-            error: errorObj,
+            error: cached ? null : errorObj,
           }));
         }
       }
     },
-    [isAuthReady, rawState.pageResult?.totalCount]
+    [isAuthReady, isOffline, rawState.pageResult?.totalCount]
   );
 
   // Initial fetch on mount / auth readiness
@@ -420,8 +432,10 @@ export function useWatchlist(): UseWatchlistReturn {
 
       setRawMembership((prev) => ({ ...prev, isLoading: true, error: null }));
       try {
+        if (isOffline) throw new Error('İnternet bağlantısı yok');
         const result = await fetchAllWatchedInstrumentIds(forceRefresh);
         if (isMountedRef.current && currentUserIdRef.current === activeUserId) {
+          void writeOfflineCache(activeUserId, 'watchlist-membership', [...result.instrumentIds]);
           setRawMembership({
             stateUserId: activeUserId,
             membershipSet: result.instrumentIds,
@@ -436,23 +450,22 @@ export function useWatchlist(): UseWatchlistReturn {
           message: 'Watchlist membership failed.',
           error: err
         });
+        const cached = await readOfflineCache<string[]>(activeUserId, 'watchlist-membership');
         if (isMountedRef.current && currentUserIdRef.current === activeUserId) {
-          setRawMembership((prev) => ({
-            ...prev,
-            isLoading: false,
-            error: 'İzleme listesi üyelik bilgisi alınamadı.',
-          }));
+          setRawMembership((prev) => ({ ...prev, membershipSet: cached ? new Set(cached.data) : prev.membershipSet, isStale: true, isLoading: false, error: cached ? null : 'İzleme listesi üyelik bilgisi alınamadı.' }));
         }
+        if (cached) return { userId: activeUserId, instrumentIds: new Set(cached.data), isStale: true, timestamp: Date.parse(cached.lastSyncedAt) };
         throw err;
       }
     },
-    [isAuthReady]
+    [isAuthReady, isOffline]
   );
 
   // Toggle mutation with last-intent resolution and reconciliation
   const toggleWatchlistItem = useCallback(
     async (instrumentId: string, isWatched: boolean): Promise<ToggleWatchlistActionResult> => {
       const activeUserId = currentUserIdRef.current;
+      if (isOffline) return { success: false, error: 'İzleme listesini değiştirmek için internet bağlantısı gerekli.' };
       if (!activeUserId || !instrumentId) {
         return {
           success: false,
@@ -528,7 +541,7 @@ export function useWatchlist(): UseWatchlistReturn {
         }
       }
     },
-    [rawState.committedPageIndex, rawState.pageResult?.items.length, rawState.pageResult?.totalCount, loadPage]
+    [isOffline, rawState.committedPageIndex, rawState.pageResult?.items.length, rawState.pageResult?.totalCount, loadPage]
   );
 
   // Compute render-time scoped state
@@ -584,7 +597,7 @@ export function useWatchlist(): UseWatchlistReturn {
       hasLoadedSuccessfully: scopedState.hasLoadedSuccessfully,
       totalCount: scopedState.totalCount,
       itemsCount: scopedState.items.length,
-      isStale: scopedState.isStale,
+      isStale: scopedState.isStale || isOffline,
       pendingInstrumentIdsCount: pendingInstrumentIds.size,
     });
   }, [
@@ -598,6 +611,7 @@ export function useWatchlist(): UseWatchlistReturn {
     scopedState.totalCount,
     scopedState.items.length,
     scopedState.isStale,
+    isOffline,
     pendingInstrumentIds.size,
   ]);
 
@@ -611,7 +625,8 @@ export function useWatchlist(): UseWatchlistReturn {
     isExpanded,
     isLoading: scopedState.isLoading,
     isPageLoading: scopedState.isPageLoading,
-    isStale: scopedState.isStale,
+    isStale: scopedState.isStale || isOffline,
+    lastSyncedAt,
     error: scopedState.error,
     hasLoadedSuccessfully: scopedState.hasLoadedSuccessfully,
     viewState,

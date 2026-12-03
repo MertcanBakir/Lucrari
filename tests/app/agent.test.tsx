@@ -3,7 +3,7 @@ import AgentScreen from '@/app/(tabs)/agent';
 import { useAuth } from '@/context/auth-context';
 import { useAnalysis } from '@/hooks/use-analysis';
 import { authenticateRegisteredAccount } from '@/services/auth/auth-service';
-import { analysis } from '../ui/fixtures';
+import { analysis, report } from '../ui/fixtures';
 
 jest.mock('@/context/auth-context', () => ({ useAuth: jest.fn() }));
 jest.mock('@/hooks/use-analysis', () => ({ useAnalysis: jest.fn() }));
@@ -15,13 +15,14 @@ jest.mock('@/utils/logger', () => ({
 function makeAgent() {
   return {
     userId: 'user-a', isAuthReady: true, isAuthenticated: true, retryAuth: jest.fn(),
+    availability: { status: 'ready' as const, ready: true, refresh: jest.fn() },
     connections: { items: [], isLoading: false, error: null, refresh: jest.fn(),
       create: jest.fn(), verify: jest.fn(), remove: jest.fn() },
     providers: { providers: [], unavailable: {} },
     modelSelection: { authType: 'personal_chatgpt', quickModel: 'm', deepModel: 'm',
       availableModels: [{ id: 'm', name: 'Test model' }] },
     isProvidersLoading: false, providersError: null, isAccessDenied: false,
-    history: [], historyTotalCount: 0, isHistoryLoading: false, isHistoryRefreshing: false, historyError: null,
+    history: [], cachedReports: { items: [], lastSyncedAt: null }, historyTotalCount: 0, isHistoryLoading: false, isHistoryRefreshing: false, historyError: null,
     hasMoreHistory: false, isLoadingMore: false, loadMoreError: null, selectedAnalysis: null, selectedReport: null,
     isSelectedLoading: false, selectedError: null, isStarting: false, startError: null, canRetryStart: false,
     refreshDashboard: jest.fn(), refreshProviders: jest.fn(), loadMoreHistory: jest.fn(),
@@ -29,6 +30,42 @@ function makeAgent() {
     startNewAnalysis: jest.fn(), retryStart: jest.fn(), clearStartError: jest.fn(),
   } satisfies ReturnType<typeof useAnalysis>;
 }
+
+it('shows server state and blocks analysis actions while EC2 is stopped', () => {
+  const state = makeAgent();
+  jest.mocked(useAnalysis).mockReturnValue({
+    ...state, availability: { status: 'stopped', ready: false, refresh: state.availability.refresh },
+  });
+  render(<AgentScreen />);
+  expect(screen.getByText(/Sunucu kapalı/)).toBeOnTheScreen();
+  expect(screen.getByLabelText('Yeni analiz oluştur')).toBeDisabled();
+  expect(screen.queryByText('Henüz analiz yok')).toBeNull();
+  expect(screen.queryByText('API Bağlantıları')).toBeNull();
+  fireEvent.press(screen.getByText('Sunucu durumunu yenile'));
+  expect(state.availability.refresh).toHaveBeenCalledTimes(1);
+});
+
+it('opens a saved report while EC2 is stopped without offering refresh', () => {
+  const state = makeAgent();
+  const saved = { record: analysis, report };
+  const hook = jest.mocked(useAnalysis).mockReturnValue({
+    ...state, availability: { status: 'stopped', ready: false, refresh: state.availability.refresh },
+    cachedReports: { items: [saved], lastSyncedAt: '2026-12-03T10:00:00Z' },
+    selectedAnalysis: analysis, selectedReport: report,
+  });
+  const view = render(<AgentScreen />);
+  expect(screen.getByText(/Kaydedilmiş raporlar/)).toBeOnTheScreen();
+  expect(screen.getByText(/Son eşitleme/)).toBeOnTheScreen();
+  fireEvent.press(screen.getByLabelText('AAPL analizini aç'));
+  expect(state.openAnalysis).toHaveBeenCalledWith(analysis);
+  expect(screen.queryByRole('button', { name: 'Yenile' })).toBeNull();
+  hook.mockReturnValue({ ...state, availability: { status: 'stopped', ready: false, refresh: state.availability.refresh }, cachedReports: { items: [saved], lastSyncedAt: null } });
+  view.rerender(<AgentScreen />);
+  expect(screen.getByText('Son eşitleme —')).toBeOnTheScreen();
+  hook.mockReturnValue({ ...state, availability: { status: 'stopped', ready: false, refresh: state.availability.refresh }, cachedReports: { items: [], lastSyncedAt: null } });
+  view.rerender(<AgentScreen />);
+  expect(screen.getByText('Kaydedilmiş rapor yok')).toBeOnTheScreen();
+});
 
 const setUser = (id: string, isGuest = false) => jest.mocked(useAuth).mockReturnValue({
   user: { id, is_anonymous: isGuest },

@@ -1,3 +1,4 @@
+import { useNetworkStatus } from '@/context/network-context';
 import { useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -8,13 +9,15 @@ import { requestServerManagement, ServerManagementError, type ServerAction, type
 
 export const SERVER_TRANSITION_TIMEOUT_MS = 5 * 60_000;
 const POLL_MS = 5_000;
+const RUNNING_POLL_MS = 60_000;
 export type ApiHealthState = 'checking' | 'online' | 'unreachable' | 'forbidden' | 'unauthorized' | 'error';
 type Snapshot = { userId: string; state: ServerState | null; apiReady: boolean; error: string | null; denied: boolean;
   managementErrorStatus: number | null; report: AgentHealthReport | null; healthStatus: ApiHealthState; apiMessage: string | null; checkedAt: Date | null };
 const emptyHealth = { managementErrorStatus: null, report: null, healthStatus: 'checking' as ApiHealthState, apiMessage: null, checkedAt: null };
 
-export function useServerManagement(monitor = false) {
+export function useServerManagement(monitor = false, allowPublicHealthFallback = false, pollRunning = false) {
   const { userId, isAuthReady } = useAuth();
+  const { isOffline } = useNetworkStatus();
   const focused = useIsFocused();
   const [active, setActive] = useState(AppState.currentState === 'active');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -23,7 +26,7 @@ export function useServerManagement(monitor = false) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deadline = useRef(0);
   const lifecycle = useRef({ userId, enabled: false });
-  lifecycle.current = { userId, enabled: focused && active && isAuthReady };
+  lifecycle.current = { userId, enabled: focused && active && isAuthReady && !isOffline };
   const visible = snapshot?.userId === userId ? snapshot : null;
 
   useEffect(() => {
@@ -32,7 +35,7 @@ export function useServerManagement(monitor = false) {
   }, []);
 
   const request = useCallback(async (action: ServerAction = 'status') => {
-    if (!userId || !isAuthReady || !focused || !active || lifecycle.current.userId !== userId || !lifecycle.current.enabled || current.current) return;
+    if (isOffline || !userId || !isAuthReady || !focused || !active || lifecycle.current.userId !== userId || !lifecycle.current.enabled || current.current) return;
     if (timer.current) clearTimeout(timer.current);
     const controller = new AbortController();
     current.current = controller;
@@ -77,12 +80,24 @@ export function useServerManagement(monitor = false) {
         error: expired ? 'Geçiş henüz tamamlanmadı. Durumu yeniden kontrol edin.' : null });
       if (transitioning && !expired) {
         timer.current = setTimeout(() => { void request('status'); }, POLL_MS);
-      } else if (monitor && state === 'running' && apiReady) {
-        timer.current = setTimeout(() => { void request('status'); }, 12_000);
+      } else if ((monitor || pollRunning) && state === 'running' && apiReady) {
+        timer.current = setTimeout(() => { void request('status'); }, monitor ? 12_000 : RUNNING_POLL_MS);
       }
     } catch (error) {
       if (controller.signal.aborted) return;
       const denied = error instanceof ServerManagementError && error.status === 403;
+      if (denied && allowPublicHealthFallback) {
+        const apiReady = await checkAnalysisHealth(controller.signal).catch(() => false);
+        if (controller.signal.aborted) return;
+        setSnapshot({
+          userId, state: null, apiReady, denied: true, error: null,
+          managementErrorStatus: 403, report: null,
+          healthStatus: apiReady ? 'online' : 'unreachable',
+          apiMessage: apiReady ? null : 'API’ye henüz ulaşılamıyor',
+          checkedAt: new Date(),
+        });
+        return;
+      }
       setSnapshot(previous => ({
         ...emptyHealth, managementErrorStatus: error instanceof ServerManagementError ? error.status : null,
         userId, state: previous?.userId === userId ? previous.state : null,
@@ -92,7 +107,7 @@ export function useServerManagement(monitor = false) {
     } finally {
       if (current.current === controller) { current.current = null; setBusy(false); }
     }
-  }, [userId, isAuthReady, focused, active, monitor]);
+  }, [userId, isAuthReady, focused, active, monitor, allowPublicHealthFallback, pollRunning, isOffline]);
 
   const refresh = useCallback(() => {
     deadline.current = Date.now() + SERVER_TRANSITION_TIMEOUT_MS;
@@ -117,6 +132,13 @@ export function useServerManagement(monitor = false) {
       current.current = null;
     };
   }, [refresh, userId]);
+
+  useEffect(() => {
+    if (focused && active) return;
+    setSnapshot(previous => previous ? {
+      ...previous, apiReady: false, report: null, healthStatus: 'checking',
+    } : null);
+  }, [focused, active]);
 
   return { state: visible?.state ?? null, apiReady: visible?.apiReady ?? false,
     error: visible?.error ?? null, denied: visible?.denied ?? false,

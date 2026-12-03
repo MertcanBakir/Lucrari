@@ -9,6 +9,9 @@
  * - Sanitizes all diagnostic logs: Never outputs access tokens, refresh tokens, or API keys.
  */
 
+import * as Network from 'expo-network';
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 import type { Session, User, AuthChangeEvent } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/services/supabase/client';
 import { withAccountTransition } from './account-transition';
@@ -25,6 +28,25 @@ export interface AuthBootstrapResult {
 
 // In-flight promise lock to deduplicate concurrent bootstrap requests
 let inFlightAuthPromise: Promise<AuthBootstrapResult> | null = null;
+const AUTH_REQUEST_TIMEOUT_MS = 5000;
+const LAST_USER_KEY = 'lucrari:last-auth-user:v1';
+async function lastUserId(): Promise<string | null> {
+  try { return Platform.OS === 'web' ? localStorage.getItem(LAST_USER_KEY) : SecureStore.getItemAsync(LAST_USER_KEY); } catch { return null; }
+}
+export async function rememberUser(id: string | null): Promise<void> {
+  try {
+    if (Platform.OS === 'web') { if (id) localStorage.setItem(LAST_USER_KEY, id); else localStorage.removeItem(LAST_USER_KEY); }
+    else if (id) await SecureStore.setItemAsync(LAST_USER_KEY, id);
+    else await SecureStore.deleteItemAsync(LAST_USER_KEY);
+  } catch { /* Credential storage unavailable. */ }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms = AUTH_REQUEST_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([promise, new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Oturum isteği zaman aşımına uğradı.')), ms);
+  })]).finally(() => clearTimeout(timer));
+}
 
 export async function authenticateRegisteredAccount(
   mode: 'sign-in' | 'sign-up',
@@ -106,9 +128,17 @@ export async function ensureAnonymousSession(options?: { forceNew?: boolean }): 
     try {
       const client = getSupabaseClient();
 
+      const network = Platform.OS === 'web'
+        ? { isConnected: typeof navigator === 'undefined' ? true : navigator.onLine }
+        : await withTimeout(Network.getNetworkStateAsync(), 1500).catch(() => ({ isConnected: undefined }));
+      if (network.isConnected === false || ('isInternetReachable' in network && network.isInternetReachable === false)) {
+        const id = await lastUserId();
+        return { session: null, user: id ? ({ id } as User) : null, isNewUser: false, error: 'İnternet bağlantısı yok' };
+      }
+
       // 1. Check if a valid session already exists in storage
       if (!options?.forceNew) {
-        const { data: sessionData, error: sessionError } = await client.auth.getSession();
+        const { data: sessionData, error: sessionError } = await withTimeout(client.auth.getSession());
         
         if (sessionError) {
           log.warn('auth.session.lookup.failed', {
@@ -123,6 +153,7 @@ export async function ensureAnonymousSession(options?: { forceNew?: boolean }): 
             context: { userId: sessionData.session.user.id, isAnonymous: sessionData.session.user.is_anonymous ?? true }
           });
 
+          await rememberUser(sessionData.session.user.id);
           return {
             session: sessionData.session,
             user: sessionData.session.user,
@@ -137,7 +168,7 @@ export async function ensureAnonymousSession(options?: { forceNew?: boolean }): 
         message: 'Auth anonymous started.'
       });
 
-      const { data, error } = await client.auth.signInAnonymously();
+      const { data, error } = await withTimeout(client.auth.signInAnonymously());
 
       if (error) {
         const sanitizedMsg = sanitizeAuthError(error);
@@ -172,6 +203,7 @@ export async function ensureAnonymousSession(options?: { forceNew?: boolean }): 
         context: { userId: data.user.id }
       });
 
+      await rememberUser(data.user.id);
       return {
         session: data.session,
         user: data.user,
@@ -185,9 +217,16 @@ export async function ensureAnonymousSession(options?: { forceNew?: boolean }): 
         error: unexpectedError
       });
 
+      // Wi-Fi can report a connection even when the auth endpoint cannot be reached.
+      // Keep the last local identity for timeouts/network failures only; a storage or
+      // credential error must not silently restore a potentially invalid account.
+      const connectivityFailure = unexpectedError instanceof Error &&
+        /zaman aşımına|timeout|timed out|fetch failed|network|internet bağlantısı/i.test(unexpectedError.message);
+      const id = connectivityFailure && !options?.forceNew ? await lastUserId() : null;
+
       return {
         session: null,
-        user: null,
+        user: id ? ({ id } as User) : null,
         isNewUser: false,
         error: sanitizedMsg,
       };
@@ -288,6 +327,7 @@ export async function resetAccountSession(): Promise<AuthBootstrapResult> {
     throw err;
   }
 
+  await rememberUser(null);
   return await ensureAnonymousSession({ forceNew: true });
 }
 

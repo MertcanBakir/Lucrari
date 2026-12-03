@@ -536,8 +536,8 @@ export async function startAnalysis(
   return result;
 }
 
-export async function fetchAnalysisConnections(userId: string): Promise<AnalysisConnection[]> {
-  const raw = await requestApi('/v1/connections', { userId });
+export async function fetchAnalysisConnections(userId: string, signal?: AbortSignal): Promise<AnalysisConnection[]> {
+  const raw = await requestApi('/v1/connections', { userId, signal });
   const items = (raw as { items?: unknown } | null)?.items;
   if (!Array.isArray(items) || items.length > 10) throw contractError();
 
