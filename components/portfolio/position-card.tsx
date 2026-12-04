@@ -19,8 +19,6 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { formatPercentage } from '@/utils/financial-formatters';
 import {
   computePositionMetrics,
-  formatConvertedCurrency,
-  formatConvertedPnlAmount,
   type CurrencyMode,
   type PnlMode,
 } from '@/utils/financial-math';
@@ -46,31 +44,9 @@ function PositionCardComponent({
   const theme = Colors[isDark ? 'dark' : 'light'];
 
   const metrics = computePositionMetrics(position, pnlMode, currencyMode, usdTryRate);
-
-  // 1. Total Market Value in target display currency (returns '—' if price or rate is missing)
-  const marketValueDisplay = formatConvertedCurrency(
-    metrics.marketValueNative,
-    position.currency,
-    currencyMode,
-    usdTryRate
-  );
-
-  // 2. Active PnL Monetary Amount in target display currency (returns '—' if conversion is unavailable)
-  const activePnlAmountDisplay = formatConvertedPnlAmount(
-    metrics.activePnlAmount,
-    position.currency,
-    currencyMode,
-    usdTryRate,
-    metrics.activePnlLabel
-  );
-
-  // 3. Unit Cost Display in target display currency (returns '—' if conversion rate is missing)
-  const unitCostDisplay = formatConvertedCurrency(
-    metrics.averageCost,
-    position.currency,
-    currencyMode,
-    usdTryRate
-  );
+  const marketValueDisplay = metrics.marketValueDisplay;
+  const activePnlAmountDisplay = metrics.activePnlAmountDisplay;
+  const unitCostDisplay = metrics.unitCostDisplay;
 
   const handlePress = async () => {
     if (Platform.OS !== 'web') {

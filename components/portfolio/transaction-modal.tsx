@@ -45,6 +45,7 @@ const EMPTY_POSITIONS: PortfolioPosition[] = [];
 
 export interface TransactionModalProps {
   visible: boolean;
+  isFxRateStale?: boolean;
   initialType?: TxModeType;
   positions?: PortfolioPosition[];
   onClose: () => void;
@@ -63,6 +64,7 @@ export interface TransactionModalProps {
 
 export function TransactionModal({
   visible,
+  isFxRateStale = false,
   initialType = 'BUY',
   positions = EMPTY_POSITIONS,
   onClose,
@@ -202,6 +204,7 @@ export function TransactionModal({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[styles.modalScrollableInner, { minHeight: 480 }]}
           >
+            {isFxRateStale && <Text style={{ color: theme.warning, fontSize: 12 }}>USD/TRY kuru güncel olmayabilir; işlem son mevcut kurla kaydedilir.</Text>}
             {/* 1. Action Type Selector Tabs (BUY / SELL) */}
             <View style={[styles.txTypeTabsContainer, { backgroundColor: theme.surfaceElevated }]}>
               {(['BUY', 'SELL'] as TxModeType[]).map((type) => {

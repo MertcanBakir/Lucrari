@@ -43,6 +43,7 @@ import type { PortfolioPosition, TransactionType } from '@/types/database';
 
 export interface PositionTradeModalProps {
   visible: boolean;
+  isFxRateStale?: boolean;
   position: PortfolioPosition | null;
   initialAction?: 'BUY' | 'SELL';
   onClose: () => void;
@@ -60,6 +61,7 @@ export interface PositionTradeModalProps {
 
 export function PositionTradeModal({
   visible,
+  isFxRateStale = false,
   position,
   initialAction = 'BUY',
   onClose,
@@ -209,6 +211,7 @@ export function PositionTradeModal({
             bounces={false}
             contentContainerStyle={styles.modalScrollableInner}
           >
+            {isFxRateStale && <Text style={{ color: theme.warning, fontSize: 12 }}>USD/TRY kuru güncel olmayabilir; işlem son mevcut kurla kaydedilir.</Text>}
             {/* Header: Fixed Instrument Header */}
             <View style={styles.modalHeaderRow}>
               <View>

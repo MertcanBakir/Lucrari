@@ -288,6 +288,7 @@ function InvestmentsSessionScreen() {
         position={selectedPosition}
         currencyMode={currencyMode}
         usdTryRate={usdTryRate}
+        isFxRateStale={stats.isFxRateStale}
         onClose={() => setSelectedPosition(null)}
         onTrade={handleOpenPositionTrade}
       />
@@ -297,6 +298,7 @@ function InvestmentsSessionScreen() {
         visible={Boolean(tradePosition) && !isOffline}
         position={tradePosition}
         initialAction={tradeAction}
+        isFxRateStale={stats.isFxRateStale}
         onClose={() => setTradePosition(null)}
         onSubmit={handleExecuteTransaction}
       />
@@ -306,6 +308,7 @@ function InvestmentsSessionScreen() {
         visible={isTxModalVisible && !isOffline}
         initialType={txModalInitialType}
         positions={positions}
+        isFxRateStale={stats.isFxRateStale}
         onClose={() => setIsTxModalVisible(false)}
         onSubmitTransaction={handleExecuteTransaction}
       />

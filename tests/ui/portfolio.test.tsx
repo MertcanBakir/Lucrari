@@ -38,6 +38,17 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
+it('shows stale FX warnings in the trade and position detail forms', () => {
+  const view = render(<TransactionModal visible isFxRateStale onClose={jest.fn()} onSubmitTransaction={jest.fn()} />);
+  expect(screen.getByText(/işlem son mevcut kurla kaydedilir/)).toBeOnTheScreen();
+  view.unmount();
+  const trade = render(<PositionTradeModal visible isFxRateStale position={position} onClose={jest.fn()} onSubmit={jest.fn()} />);
+  expect(screen.getByText(/işlem son mevcut kurla kaydedilir/)).toBeOnTheScreen();
+  trade.unmount();
+  render(<PositionDetailModal visible isFxRateStale position={position} currencyMode="USD" usdTryRate={32} onClose={jest.fn()} onTrade={jest.fn()} />);
+  expect(screen.getByText('USD/TRY kuru güncel olmayabilir.')).toBeOnTheScreen();
+});
+
 it('offers portfolio retry and opens the activity route only when enabled', async () => {
   const retry = jest.fn();
   const view = render(<><PortfolioErrorView error={null} onRetry={retry} /><PortfolioActivityEntryCard disabled /></>);
@@ -92,12 +103,12 @@ it('displays losses and converts a dollar position only with an available exchan
   expect(screen.getByText('Eski Fiyat')).toBeOnTheScreen();
   expect(screen.getByText(/-%5[,.]00/)).toBeOnTheScreen();
   view.rerender(<PositionDetailModal {...modal} position={losing} currencyMode="TRY" usdTryRate={null} />);
-  expect(screen.getByText('—')).toBeOnTheScreen();
+  expect(screen.getAllByText('—').length).toBeGreaterThan(0);
   view.rerender(<PositionDetailModal {...modal} position={{ ...losing, average_cost: 0, realized_pnl: 0, change_percent: null }}
     currencyMode="TRY" usdTryRate={32} />);
   expect(screen.queryByText('Satışlardan Kâr / Zarar')).toBeNull();
   view.rerender(<PositionDetailModal {...modal} position={position} currencyMode="USD" usdTryRate={null} />);
-  expect(screen.getByText('—')).toBeOnTheScreen();
+  expect(screen.getAllByText('—').length).toBeGreaterThan(0);
 });
 
 it('separates missing returns from a known loss on the portfolio summary', () => {
@@ -166,7 +177,7 @@ it('edits optional cash from its existing values and rejects negative amounts', 
 
 it('shows a complete portfolio without cash and separates realized sale profit', () => {
   const edit = jest.fn();
-  const stats = calculatePortfolioStats(positions, null, null, { tryPnl: 900, usdPnl: 0 });
+  const stats = calculatePortfolioStats(positions, null, null, { tryPnl: 900, usdPnl: 0, totalTryPnl: 900, totalUsdPnl: 0 });
   render(<PortfolioSummaryCard stats={stats} currencyMode="TRY" pnlMode="TOTAL" usdTryRate={null}
     onTogglePnlMode={jest.fn()} onToggleCurrency={jest.fn()} onOpenChart={jest.fn()} onEditCash={edit} />);
   expect(screen.queryByText('Kısmi')).toBeNull();

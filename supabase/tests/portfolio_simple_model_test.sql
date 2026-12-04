@@ -26,45 +26,45 @@ do $$
 declare
  p uuid:=current_setting('test.portfolio')::uuid; i uuid:=current_setting('test.instrument')::uuid;
  r jsonb; cash jsonb; first_buy uuid; sale uuid; request_id uuid:=gen_random_uuid();
- t timestamptz:=now()-interval '4 days'; count_before bigint;
+ t timestamptz:=now()-interval '4 seconds'; count_before bigint;
 begin
  cash:=public.get_portfolio_cash(p);
- if cash <> '{"try_balance":0,"usd_balance":0}'::jsonb then raise exception 'Cash must be optional'; end if;
+ if cash is distinct from '{"try_balance":0,"usd_balance":0}'::jsonb then raise exception 'Cash must be optional'; end if;
  r:=public.record_portfolio_transaction(p,i,'BUY',10,100,'TRY',t,request_id,null);
  first_buy:=(r->>'transaction_id')::uuid;
- if (r->>'current_quantity')::numeric<>10 then raise exception 'Buy without cash failed'; end if;
+ if (r->>'current_quantity')::numeric is distinct from 10 then raise exception 'Buy without cash failed'; end if;
  r:=public.record_portfolio_transaction(p,i,'BUY',10,100,'TRY',t,request_id,null);
- if not (r->>'was_replayed')::boolean then raise exception 'Retry duplicated trade'; end if;
+ if (r->>'was_replayed')::boolean is distinct from true then raise exception 'Retry duplicated trade'; end if;
  begin
   perform public.record_portfolio_transaction(p,i,'BUY',11,100,'TRY',t,request_id,null);
   raise exception 'Conflicting retry accepted';
  exception when raise_exception then if sqlerrm<>'portfolio_idempotency_conflict' then raise; end if; end;
  perform public.set_portfolio_cash(p,123.45,12.5);
- perform public.record_portfolio_transaction(p,i,'BUY',10,200,'TRY',t+interval '1 day',gen_random_uuid(),null);
- r:=public.record_portfolio_transaction(p,i,'SELL',10,250,'TRY',t+interval '2 days',gen_random_uuid(),null);
- if (r->>'remaining_cost_basis')::numeric<>1500 or (r->>'realized_pnl')::numeric<>1000 then raise exception 'Weighted average partial sale incorrect: %',r; end if;
- perform public.record_portfolio_transaction(p,i,'BUY',10,50,'TRY',t+interval '3 days',gen_random_uuid(),null);
- r:=public.record_portfolio_transaction(p,i,'SELL',20,120,'TRY',now()-interval '1 hour',gen_random_uuid(),null);
+ perform public.record_portfolio_transaction(p,i,'BUY',10,200,'TRY',t+interval '1 second',gen_random_uuid(),null);
+ r:=public.record_portfolio_transaction(p,i,'SELL',10,250,'TRY',t+interval '2 seconds',gen_random_uuid(),null);
+ if (r->>'remaining_cost_basis')::numeric is distinct from 1500 or (r->>'realized_pnl')::numeric is distinct from 1000 then raise exception 'Weighted average partial sale incorrect: %',r; end if;
+ perform public.record_portfolio_transaction(p,i,'BUY',10,50,'TRY',t+interval '3 seconds',gen_random_uuid(),null);
+ r:=public.record_portfolio_transaction(p,i,'SELL',20,120,'TRY',now(),gen_random_uuid(),null);
  sale:=(r->>'transaction_id')::uuid;
- if (r->>'current_quantity')::numeric<>0 or (r->>'remaining_cost_basis')::numeric<>0 or (r->>'realized_pnl')::numeric<>1400 then raise exception 'Full close incorrect'; end if;
- if (public.get_portfolio_realized_pnl(p)->>'try_pnl')::numeric<>1400 then raise exception 'Closed instrument profit lost'; end if;
+ if (r->>'current_quantity')::numeric is distinct from 0 or (r->>'remaining_cost_basis')::numeric is distinct from 0 or (r->>'realized_pnl')::numeric is distinct from 1400 then raise exception 'Full close incorrect'; end if;
+ if (public.get_portfolio_realized_pnl(p)->>'try_pnl')::numeric is distinct from 1400 then raise exception 'Closed instrument profit lost'; end if;
  if exists(select 1 from public.get_portfolio_positions(p)) then raise exception 'Closed instrument remains in holdings'; end if;
- if public.get_portfolio_cash(p)<>'{"try_balance":123.45,"usd_balance":12.5}'::jsonb then raise exception 'Trades changed manual cash'; end if;
+ if public.get_portfolio_cash(p) is distinct from '{"try_balance":123.45,"usd_balance":12.5}'::jsonb then raise exception 'Trades changed manual cash'; end if;
  begin
-  perform public.record_portfolio_transaction(p,i,'SELL',1,100,'TRY',t-interval '1 day',gen_random_uuid(),null);
-  raise exception 'Historical oversell accepted';
- exception when raise_exception then if sqlerrm<>'portfolio_insufficient_position' then raise; end if; end;
+  perform public.record_portfolio_transaction(p,i,'SELL',1,100,'TRY',now()-interval '10 minutes',gen_random_uuid(),null);
+  raise exception 'Backdated trade accepted';
+ exception when raise_exception then if sqlerrm<>'portfolio_backdated_transaction_not_allowed' then raise; end if; end;
  begin
   perform public.reverse_portfolio_transaction(first_buy,gen_random_uuid(),'test');
   raise exception 'Invalid reversal accepted';
  exception when raise_exception then if sqlerrm<>'portfolio_insufficient_position' then raise; end if; end;
  r:=public.reverse_portfolio_transaction(sale,gen_random_uuid(),'test');
- if (r->>'current_quantity')::numeric<>20 or (r->>'remaining_cost_basis')::numeric<>2000 then raise exception 'Sale reversal incorrect'; end if;
+ if (r->>'current_quantity')::numeric is distinct from 20 or (r->>'remaining_cost_basis')::numeric is distinct from 2000 then raise exception 'Sale reversal incorrect'; end if;
  begin
   perform public.set_portfolio_cash(p,-1,0); raise exception 'Negative cash accepted';
  exception when raise_exception then if sqlerrm<>'portfolio_invalid_cash_amount' then raise; end if; end;
  select count(*) into count_before from public.get_my_portfolio_activity(p,100);
- if count_before<>5 then raise exception 'Trade history incorrect: %',count_before; end if;
+ if count_before is distinct from 5 then raise exception 'Trade history incorrect: %',count_before; end if;
  -- A fresh account cannot read or modify this portfolio.
  perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
  begin
@@ -79,17 +79,17 @@ reset role;
 select private.build_portfolio_snapshot(current_setting('test.portfolio')::uuid,(now() at time zone 'Europe/Istanbul')::date);
 do $$ begin
  if to_regclass('public.portfolio_fifo_matches') is not null or to_regclass('public.portfolio_cash_flows') is not null then raise exception 'Legacy tables remain'; end if;
- if exists(select 1 from public.portfolio_snapshots where portfolio_id=current_setting('test.portfolio')::uuid and calculation_version<>2) then raise exception 'Wrong calculation version'; end if;
+ if exists(select 1 from public.portfolio_snapshots where portfolio_id=current_setting('test.portfolio')::uuid and calculation_version<>3) then raise exception 'Wrong calculation version'; end if;
 end $$;
 -- Reset removes manual cash and trade history, and remains retry-safe.
 select set_config('request.jwt.claim.sub',current_setting('test.user'),true);
 set local role authenticated;
 do $$ declare r jsonb; key uuid:=gen_random_uuid(); p uuid:=current_setting('test.portfolio')::uuid; begin
  r:=public.reset_my_investments(key,'RESET_ALL_INVESTMENTS');
- if (r->>'deleted_transaction_count')::integer<>5 or (r->>'deleted_snapshot_count')::integer<>1 then raise exception 'Reset counts incorrect: %',r; end if;
- if public.get_portfolio_cash(p)<>'{"try_balance":0,"usd_balance":0}'::jsonb then raise exception 'Reset left manual cash'; end if;
+ if (r->>'deleted_transaction_count')::integer is distinct from 5 or (r->>'deleted_snapshot_count')::integer is distinct from 1 then raise exception 'Reset counts incorrect: %',r; end if;
+ if public.get_portfolio_cash(p) is distinct from '{"try_balance":0,"usd_balance":0}'::jsonb then raise exception 'Reset left manual cash'; end if;
  if exists(select 1 from public.get_my_portfolio_activity(p,100)) then raise exception 'Reset left trade history'; end if;
- if not (public.reset_my_investments(key,'RESET_ALL_INVESTMENTS')->>'was_replayed')::boolean then raise exception 'Reset retry failed'; end if;
+ if (public.reset_my_investments(key,'RESET_ALL_INVESTMENTS')->>'was_replayed')::boolean is distinct from true then raise exception 'Reset retry failed'; end if;
 end $$;
 reset role;
 set local role anon;
