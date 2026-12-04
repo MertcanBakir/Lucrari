@@ -106,8 +106,9 @@ it('explains missing FX, missing market profit and historical valuation limitati
   expect(screen.getByText(/Son yüklenen grafik gösteriliyor/)).toBeOnTheScreen();
   expect(screen.getByText(/Son kayıt:/)).toBeOnTheScreen();
   expect(screen.getByText(/uç değerleri koruyan/)).toBeOnTheScreen();
-  expect(screen.getByText(/önceki maliyet yöntemiyle/)).toBeOnTheScreen();
-  expect(screen.getByText(/güncel olmayan fiyatlar/)).toBeOnTheScreen();
+  expect(screen.getByText(/güncel olmayan fiyat veya USD\/TRY kuru/)).toBeOnTheScreen();
+  fireEvent.press(screen.getByText('Kâr / Zarar'));
+  expect(screen.getByText(/İşlem kuru bilinmeyen eski kayıtlarda/)).toBeOnTheScreen();
   fireEvent.press(screen.getByLabelText('Grafik para birimini değiştir'));
   expect(usePortfolioChart).toHaveBeenLastCalledWith(expect.objectContaining({ currency: 'USD' }));
 });
