@@ -19,8 +19,7 @@ begin
     and lp.price > 0 and lp.price not in
       ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)
     and lp.price_at is not null
-    and lp.price_at >= now() - interval '98 hours'
-    and not coalesce(lp.is_stale, true);
+    and lp.price_at <= now() + interval '5 minutes';
 
   if new.usd_try_rate is null or new.usd_try_rate_at is null then
     raise exception using errcode = 'P0001', message = 'portfolio_fx_price_missing';
