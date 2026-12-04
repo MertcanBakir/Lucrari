@@ -17,7 +17,7 @@ begin
     values (p,u,'FX capture test','TRY',false);
   insert into public.instruments(id,market,symbol,company_name,asset_type,currency)
     values (asset,'BIST100','FX_TEST_' || replace(asset::text,'-',''),'FX test','stock','TRY');
-  insert into public.data_providers(code,name,provider_type)
+  insert into jobs.data_providers(code,name,provider_type)
     values ('TEST_FX_CAPTURE','FX capture fixture','market') on conflict(code) do nothing;
   insert into public.instruments(market,symbol,company_name,asset_type,currency,is_active)
     values ('FX','USDTRY','USD/TRY','fx','TRY',true)

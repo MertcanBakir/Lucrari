@@ -15,7 +15,7 @@ begin
  (a,'BIST100','FXA_'||replace(a::text,'-',''),'TRY asset','stock','TRY'),
  (b,'NASDAQ100','FXB_'||replace(b::text,'-',''),'USD asset','stock','USD'),
  (old_asset,'BIST100','FXO_'||replace(old_asset::text,'-',''),'Old asset','stock','TRY');
- insert into public.data_providers(code,name,provider_type) values('TEST_FX_ACCEPT','FX acceptance','market') on conflict(code) do nothing;
+ insert into jobs.data_providers(code,name,provider_type) values('TEST_FX_ACCEPT','FX acceptance','market') on conflict(code) do nothing;
  insert into public.instruments(market,symbol,company_name,asset_type,currency,is_active)
  values('FX','USDTRY','USD/TRY','fx','TRY',true)
  on conflict(market,symbol) do update set asset_type='fx',currency='TRY',is_active=true returning id into fx;

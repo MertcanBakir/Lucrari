@@ -7,7 +7,7 @@ begin
  insert into auth.users(id) values(u);
  insert into public.portfolios(id,user_id,name,base_currency,is_default) values(p,u,'Chart test','TRY',false);
  -- Every market quote belongs to this rolled-back fixture, including the FX rate.
- insert into public.data_providers(code,name,provider_type)
+ insert into jobs.data_providers(code,name,provider_type)
  values(provider,'Chart test provider','market');
  insert into public.instruments(id,market,symbol,company_name,asset_type,currency)
  values(i,'BIST100','TEST_CHART_'||replace(i::text,'-',''),'Chart fixture','stock','TRY');

@@ -5,7 +5,7 @@ do $$ declare u uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); i uuid:=gen_
  insert into public.portfolios(id,user_id,name,base_currency,is_default) values(p,u,'Moving average test','TRY',false);
  insert into public.instruments(id,market,symbol,company_name,asset_type,currency)
  values(i,'BIST100','TEST_AVERAGE_'||replace(i::text,'-',''),'Average-cost fixture','stock','TRY');
- insert into public.data_providers(code,name,provider_type)
+ insert into jobs.data_providers(code,name,provider_type)
  values('TEST_AVERAGE','Average-cost test provider','market');
  insert into public.instrument_latest_prices(instrument_id,price,currency,price_at,provider_code)
  values(i,100,'TRY',now(),'TEST_AVERAGE');
