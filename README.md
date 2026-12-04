@@ -121,6 +121,8 @@ CI, `main` dalına yapılan push'larda ve `main` hedefli pull request'lerde çal
 
 `supabase/tests/rpc_inventory_test.sql`, bilinen public RPC adlarını ve `anon`, `authenticated`, `service_role` çalıştırma yetkilerini kontrol eder; yeni bir RPC eklendiğinde envanterin gözden geçirilmesi gerekir. Bu kontrol, RPC davranış testlerinin yerine geçmez.
 
+Tüm SQL testleri yerelde ve CI'da `bash supabase/tests/run_sql_tests.sh` ile çalıştırılır. Betik varsayılan olarak `supabase_db_finbot` Docker konteynerini kullanır; ayrı bir yerel test konteyneri için `LUCRARI_TEST_DB_CONTAINER` ayarlanabilir. Portföye özel `supabase/tests/run_portfolio_acceptance.sh` ise yalnız portföy kontrollerini çalıştırır.
+
 CI için canlı servis adresi, Expo hesabı veya GitHub Secret tanımlamak gerekmez.
 
 ---
@@ -372,9 +374,7 @@ Başlangıç şeması `supabase/migrations/20261204182623_consolidated_baseline.
 
 ```sh
 supabase db start
-for test_file in supabase/tests/*.sql; do
-  docker exec -i supabase_db_finbot psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "$test_file" || break
-done
+bash supabase/tests/run_sql_tests.sh
 npm run typecheck
 npm run lint
 npm test
