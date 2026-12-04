@@ -105,8 +105,4 @@ jobs:
       - name: Start a fresh Supabase database
         run: supabase db start
       - name: Run Lucrari SQL tests
-        run: |
-          for test_file in supabase/tests/*.sql; do
-            echo "Running $test_file"
-            docker exec -i supabase_db_finbot psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "$test_file"
-          done
+        run: bash supabase/tests/run_sql_tests.sh
