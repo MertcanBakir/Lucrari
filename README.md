@@ -119,6 +119,8 @@ CI, `main` dalına yapılan push'larda ve `main` hedefli pull request'lerde çal
 - **Expo paketleme**, `main` dalına birleştirme için zorunludur. SDK bağımlılık uyumluluğunu kontrol eder ve iOS ile Android için JavaScript paketlerini üretir. EAS build'leri ihtiyaç olduğunda elle alınır.
 - **Supabase SQL**, `main` dalına birleştirme için zorunludur. Her çalıştırmada geçici bir veritabanı açar, Lucrari'nin migration'larını uygular ve `supabase/tests/` altındaki SQL testlerini çalıştırır. Testler gereken enstrüman, fiyat ve kur verilerini kendi transaction'larında oluşturup rollback eder; canlı fiyat verisine ihtiyaç duymaz. Portföy sahipliği ve snapshot RLS testleri, migration ile verilen SELECT yetkisinin kullanıcılar arası erişimi açmadığını doğrular. FinBot ve TradingAgents'ın entegrasyon testleri kendi projelerinde yürütülür.
 
+`supabase/tests/rpc_inventory_test.sql`, bilinen public RPC adlarını ve `anon`, `authenticated`, `service_role` çalıştırma yetkilerini kontrol eder; yeni bir RPC eklendiğinde envanterin gözden geçirilmesi gerekir. Bu kontrol, RPC davranış testlerinin yerine geçmez.
+
 CI için canlı servis adresi, Expo hesabı veya GitHub Secret tanımlamak gerekmez.
 
 ---
@@ -361,14 +363,18 @@ EXPO_PUBLIC_SERVER_MANAGEMENT_API_URL=https://dcbfq7xdyd.execute-api.eu-west-1.a
 - **Değer ve kâr/zarar:** Toplam portföy değeri = açık pozisyonların güncel değeri + isteğe bağlı nakit. Açık pozisyon kâr/zararı kalan maliyetle karşılaştırılır. Satış kâr/zararı ayrı gösterilir ve tamamen satılmış varlıkları da kapsar; portföy değerine ayrıca eklenmez. Günlük değişim, mevcut adetlerin fiyat verisindeki günlük değişimiyle hesaplanır; gün içi işlem zamanına göre kişisel günlük getiri değildir.
 - **Kur ve işlem bazlı maliyet:** Yeni alış ve satışlarda aktif `USDTRY` kuru ve fiyat zamanı sunucu tarafında atomik olarak kaydedilir. Kur 98 saatten eski veya sağlayıcı tarafından bayat işaretlenmişse son geçerli kur kullanılır ve kullanıcı uyarılır; kur yoksa, geçersizse veya fiyat zamanı 5 dakikadan fazla gelecekteyse işlem reddedilir. Snapshot ve grafiklerde de bayat kurla değer gösterilir ve uyarı verilir. Yeni işlemler geçmiş tarihli (`now() - 5 minutes` öncesi veya önceki İstanbul günü) olamaz; idempotent tekrarlar ilk kayıtlı kuru korur. TRY ve USD maliyetleri ve gerçekleşmiş kâr/zararlar ilgili işlemlerin kurlarıyla hesaplanır. Eski kursuz işlemlerde hesaplanamayan değerler eksik gösterilir. `get_portfolio_realized_pnl` eski istemci yanıtını korur; işlem kuruna dayalı toplamları ayrı alanlarda döndürür.
 - **Veri akışı:** Ekran → `usePortfolio` → `portfolio-service` → sahipliği doğrulayan Supabase fonksiyonları. `get_portfolio_positions` açık pozisyonları, `get_portfolio_realized_pnl` kapatılmış varlıklar dahil satış kârını getirir. `get_portfolio_cash` ve `set_portfolio_cash` elle girilen nakdi yönetir. Alış ve satışlar `record_portfolio_transaction` üzerinden tekrar gönderime dayanıklı olarak kaydedilir. İşlem geçmişi yalnız alış ve satışları sayfalar.
-- **Geçiş:** `20261119000000_simplify_portfolio.sql` mevcut alış/satışları korur; mevcut net nakdi elle tutulan bakiyeye dönüştürür. `portfolio_fifo_matches`, `portfolio_cash_flows`, ilgili fonksiyonlar ve otomatik nakit kurulum tetikleyicisi kaldırılır. Eski uygulanmış geçiş dosyaları veritabanının yeniden kurulabilmesi için geçmiş olarak saklanır; çalışan sistemde eski hesap motoru bulunmaz.
+- **Geçiş:** `20261119000000_simplify_portfolio.sql` mevcut alış/satışları korur; mevcut net nakdi elle tutulan bakiyeye dönüştürür. `portfolio_fifo_matches`, `portfolio_cash_flows`, ilgili fonksiyonlar ve otomatik nakit kurulum tetikleyicisi kaldırılır. Eski migration dosyaları Git geçmişinde bulunur; çalışan sistemde eski hesap motoru bulunmaz.
 - **Değer geçmişi:** Önceki anlık değer kayıtları ve o günün fiyatları korunur. `calculation_version < 2` kayıtları eski hesap yöntemiyle üretilmiş tarihsel verilerdir ve kısmi olarak işaretlenir. `calculation_version = 3` kayıtları ortalama maliyetle birlikte işlem kuruna dayalı `TRY`/`USD` maliyet, gerçekleşmiş ve gerçekleşmemiş kâr/zarar alanlarını da saklar. Elle girilen nakdin geçmişi bulunmadığı ve yalnız son piyasa fiyatları mevcut olduğu için anlık değer üretimi yalnız bugünün İstanbul tarihine açıktır. Nakit akışı gerektiren zaman ağırlıklı getiri alanları kaldırılmıştır.
 
 ### Veritabanı ve Testler
 
+Başlangıç şeması `supabase/migrations/20261204182623_consolidated_baseline.sql` içindedir. Eski migration'lar Git geçmişinde saklanır. Boş yerel veritabanı migration ve `seed.sql` ile kurulur; kullanıcı ve operasyon verileri seed içinde tutulmaz. Mevcut canlı veritabanının migration geçmişi bu baseline ile eşitlenmeden `supabase db push --linked` çalıştırılmamalıdır: baseline mevcut tabloların üzerine uygulanmamalıdır. Geçiş için önce canlı ve yerel şemayı, yetkileri ve veri gereksinimlerini karşılaştırın; yedek alıp migration geçmişi onarımını kontrollü yürütün.
+
 ```sh
-supabase db push --linked
-supabase db query --linked --file supabase/tests/portfolio_simple_model_test.sql
+supabase db start
+for test_file in supabase/tests/*.sql; do
+  docker exec -i supabase_db_finbot psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "$test_file" || break
+done
 npm run typecheck
 npm run lint
 npm test
@@ -390,7 +396,7 @@ Yatırımlar özetindeki grafik ikonu `app/portfolio-chart.tsx` ekranını açar
 - `get_portfolio_chart` kullanıcı/portföy sahipliğini ve filtreleri doğrular. En fazla 600 tarih döner; uzun geçmişte zaman dilimlerinin ilk/son, minimum/maksimum ve eksik veri noktaları korunarak çizim yükü sınırlandırılır. Eksik günler sıfıra çevrilmez, eksik kur/kâr noktaları çizgiyle birleştirilmez.
 - `refresh_portfolio_chart`, ekran açıldığında veya yenilendiğinde yalnız kullanıcının bugünkü snapshot'ını günceller. Alış/satış ve nakit değişiklikleri grafik önbelleğini geçersiz kılar. Grafik sorguları kullanıcı, dönem, piyasa, para birimi ve göstergeye göre ayrılır; filtre/oturum değişiminde eski sonuç gösterilmez.
 - `private.capture_portfolio_chart_snapshots()` ve Supabase `pg_cron` işi `lucrari-portfolio-chart-snapshots` her saatin 55. dakikasında uygulama kapalıyken de kayıt üretir. İstanbul takvim günü içinde aynı satır güncellenir; önceki günler değiştirilmez. Tek bir portföyün fiyat hatası diğer portföyleri durdurmaz. İşin sonucu ve uyarıları Supabase Cron kayıtlarından izlenir.
-- Geçişler: `20261119001000_portfolio_chart.sql`, değerleme/grafik kurunu eşitleyen `20261119002000_consistent_snapshot_chart_fx.sql` ve portföy RLS okuma yetkisini koruyan `20261204125000_portfolio_rls_lookup_privilege.sql` ile işlem kuruna dayalı `TRY`/`USD` maliyet-getiri entegrasyonunu tamamlayan `20261204130720_transaction_exchange_rate.sql`, `20261204131438_portfolio_currency_cost_basis.sql`, `20261204140000_fix_currency_cost_column_ambiguity.sql`, `20261204150000_currency_cost_basis_integration.sql`, `20261204160000_harden_fx_freshness_backdate_and_compat.sql`, `20261204170000_fx_upper_bound_snapshot_age_and_day_guard.sql`, `20261204180000_reject_expired_fx_in_snapshots.sql`. SQL kabul testleri: `supabase/tests/portfolio_chart_test.sql`, `supabase/tests/transaction_exchange_rate_test.sql` ve `supabase/tests/transaction_exchange_rate_acceptance_test.sql`.
+- Portföy ve grafik şeması başlangıç migration’ındadır. SQL kabul testleri: `supabase/tests/portfolio_chart_test.sql`, `supabase/tests/transaction_exchange_rate_test.sql` ve `supabase/tests/transaction_exchange_rate_acceptance_test.sql`.
 
 ## Push Bildirimleri
 
