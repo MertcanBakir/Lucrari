@@ -7,7 +7,7 @@ begin
  insert into auth.users(id) values(u);
  insert into public.portfolios(id,user_id,name,base_currency,is_default) values(p,u,'Chart test','TRY',false);
  -- Every market quote belongs to this rolled-back fixture, including the FX rate.
- insert into public.data_providers(code,name,provider_type)
+ insert into jobs.data_providers(code,name,provider_type)
  values(provider,'Chart test provider','market');
  insert into public.instruments(id,market,symbol,company_name,asset_type,currency)
  values(i,'BIST100','TEST_CHART_'||replace(i::text,'-',''),'Chart fixture','stock','TRY');
@@ -36,15 +36,15 @@ do $$ declare p uuid:=current_setting('test.portfolio')::uuid; rows_n integer; a
 begin
  if not exists(select 1 from public.portfolios where id=current_setting('test.portfolio')::uuid) then raise exception 'Owner cannot read own portfolio'; end if;
  select count(*),max(value) into rows_n,amount from public.get_portfolio_chart(p,'ALL','ALL','USD','VALUE');
- if rows_n<>2 or amount<>150 then raise exception 'Historical FX conversion failed'; end if;
+ if rows_n is distinct from 2 or amount is distinct from 150 then raise exception 'Historical FX conversion failed'; end if;
  select max(value) into amount from public.get_portfolio_chart(p,'ALL','ALL','USD','PNL');
- if amount<>20 then raise exception 'Realized plus unrealized P/L incorrect'; end if;
+ if amount is not null then raise exception 'Legacy P/L without transaction FX was fabricated: %', amount; end if;
  select max(value) into amount from public.get_portfolio_chart(p,'ALL','BIST100','USD','VALUE');
- if amount<>50 then raise exception 'Market values or FX incorrect'; end if;
+ if amount is distinct from 50 then raise exception 'Market values or FX incorrect'; end if;
  select * into r from public.get_portfolio_chart(p,'ALL','BIST100','USD','PNL') order by snapshot_date limit 1;
- if r.value is not null or not r.missing_market_pnl then raise exception 'Invented legacy market P/L'; end if;
+ if r.value is not null or r.missing_market_pnl is distinct from true then raise exception 'Invented legacy market P/L'; end if;
  select max(value) into amount from public.get_portfolio_chart(p,'ALL','BIST100','USD','PNL');
- if amount<>7.5 then raise exception 'New market P/L incorrect'; end if;
+ if amount is not null then raise exception 'Legacy market P/L was fabricated: %', amount; end if;
  if exists(select 1 from public.get_portfolio_chart(p,'ALL','TEFAS','TRY','VALUE')) then raise exception 'Invented absent market'; end if;
  begin perform public.get_portfolio_chart(p,'INVALID'); raise exception 'Invalid filter accepted';
  exception when raise_exception then if sqlerrm<>'portfolio_chart_invalid_filter' then raise; end if; end;
@@ -77,7 +77,7 @@ select current_setting('test.portfolio')::uuid,(now() at time zone 'Europe/Istan
 set local role authenticated;
 do $$ declare n integer; mx numeric; source bigint; begin
  select count(*),max(value),max(source_count) into n,mx,source from public.get_portfolio_chart(current_setting('test.portfolio')::uuid,'ALL');
- if n>600 or mx<>1000000 or source<>703 then raise exception 'Bounded extrema sampling failed: %,%,%',n,mx,source; end if;
+ if n is null or n>600 or mx is distinct from 1000000 or source is distinct from 703 then raise exception 'Bounded extrema sampling failed: %,%,%',n,mx,source; end if;
  perform public.reset_my_investments(gen_random_uuid(),'RESET_ALL_INVESTMENTS');
  if exists(select 1 from public.get_portfolio_chart(current_setting('test.portfolio')::uuid,'ALL')) then raise exception 'Reset left chart data'; end if;
 end $$;

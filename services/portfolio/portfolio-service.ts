@@ -250,6 +250,11 @@ function readAmount(value: unknown, nonNegative = false): number {
   return amount;
 }
 
+function readNullableAmount(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  return readAmount(value, false);
+}
+
 /** Reads optional manually maintained cash; missing accounts mean no cash entered. */
 export async function fetchPortfolioCash(portfolioId: string): Promise<PortfolioCash> {
  const { data, error } = await getSupabaseClient().rpc('get_portfolio_cash', { p_portfolio_id: portfolioId });
@@ -268,7 +273,20 @@ export async function setPortfolioCash(params: PortfolioCash & { portfolioId: st
 export async function fetchRealizedPnl(portfolioId: string): Promise<PortfolioRealizedPnl> {
  const { data, error } = await getSupabaseClient().rpc('get_portfolio_realized_pnl', { p_portfolio_id: portfolioId });
  if (error) throw createPortfolioOperationError('Satış kârı yüklenemedi', error);
- return { tryPnl: readAmount(data?.try_pnl), usdPnl: readAmount(data?.usd_pnl) };
+ if (!data || typeof data !== 'object') {
+   throw createPortfolioOperationError('Geçersiz finansal tutar alındı.');
+ }
+ const result: PortfolioRealizedPnl = {
+   tryPnl: readAmount(data.try_pnl),
+   usdPnl: readAmount(data.usd_pnl),
+ };
+ if ('total_try_pnl' in data) {
+   result.totalTryPnl = readNullableAmount(data.total_try_pnl);
+ }
+ if ('total_usd_pnl' in data) {
+   result.totalUsdPnl = readNullableAmount(data.total_usd_pnl);
+ }
+ return result;
 }
 
 export interface CombinedPortfolioData {

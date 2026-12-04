@@ -140,11 +140,18 @@ export interface PositionComputedMetrics {
   hasMarketPrice: boolean;
   latestPrice: number | null;
   averageCost: number;
+  averageCostInCurrency: number | null;
   totalCostNative: number;
+  totalCostInCurrency: number | null;
   marketValueNative: number | null;
+  marketValueInCurrency: number | null;
   marketValueDisplay: string;
+  unitCostDisplay: string;
   unrealizedPnlNative: number | null;
+  unrealizedPnlInCurrency: number | null;
   unrealizedPnlPct: number | null;
+  unrealizedPnlPctInCurrency: number | null;
+  realizedPnlInCurrency: number | null;
   dailyChangePercent: number | null;
   dailyChangeAmountNative: number | null;
   dailyPnlNative: number | null;
@@ -158,15 +165,66 @@ export interface PositionComputedMetrics {
   isStale: boolean;
 }
 
+function resolvePositionCostInCurrency(
+  position: PortfolioPosition,
+  targetCurrency: CurrencyCode,
+  totalCostNative: number,
+  quantity: number
+): { totalCost: number | null; averageCost: number | null } {
+  const posCurrency: CurrencyCode = position.currency || 'TRY';
+  const rawTotal = targetCurrency === 'TRY' ? position.remaining_cost_try : position.remaining_cost_usd;
+  const rawAvg = targetCurrency === 'TRY' ? position.average_cost_try : position.average_cost_usd;
+
+  if (rawTotal !== undefined) {
+    const totalCost = rawTotal === null ? null : Number(rawTotal);
+    const averageCost =
+      rawAvg !== undefined
+        ? (rawAvg === null ? null : Number(rawAvg))
+        : (totalCost !== null && quantity > 0 ? totalCost / quantity : null);
+    return {
+      totalCost: totalCost !== null && Number.isFinite(totalCost) ? totalCost : null,
+      averageCost: averageCost !== null && Number.isFinite(averageCost) ? averageCost : null,
+    };
+  }
+
+  if (posCurrency === targetCurrency) {
+    const avg = Number(position.average_cost);
+    return {
+      totalCost: totalCostNative,
+      averageCost: Number.isFinite(avg) ? avg : (quantity > 0 ? totalCostNative / quantity : null),
+    };
+  }
+
+  return { totalCost: null, averageCost: null };
+}
+
+export function resolvePositionRealizedPnlInCurrency(
+  position: PortfolioPosition,
+  targetCurrency: CurrencyCode
+): number | null {
+  const posCurrency: CurrencyCode = position.currency || 'TRY';
+  const raw = targetCurrency === 'TRY' ? position.realized_pnl_try : position.realized_pnl_usd;
+  if (raw !== undefined) {
+    if (raw === null) return null;
+    const num = Number(raw);
+    return Number.isFinite(num) ? num : null;
+  }
+  const nativeRealized = Number(position.realized_pnl ?? 0);
+  if (posCurrency === targetCurrency || nativeRealized === 0) {
+    return Number.isFinite(nativeRealized) ? nativeRealized : null;
+  }
+  return null;
+}
+
 /**
  * Computes all display and financial metrics for a single position card / detail view.
- * If market price is unavailable, never fabricates valuation from cost basis.
+ * If market price or historical FX cost basis is unavailable, never fabricates values.
  */
 export function computePositionMetrics(
   position: PortfolioPosition,
   pnlMode: PnlMode,
-  _currencyMode: CurrencyMode,
-  _usdTryRate: number | null
+  currencyMode: CurrencyMode,
+  usdTryRate: number | null
 ): PositionComputedMetrics {
   const quantity = Number(position.quantity) || 0;
   const rawLatest = position.latest_price;
@@ -180,17 +238,30 @@ export function computePositionMetrics(
   const positionCurrency: CurrencyCode = position.currency || 'TRY';
   const isStale = Boolean(position.price_is_stale);
 
+  const { totalCost: totalCostInCurrency, averageCost: averageCostInCurrency } =
+    resolvePositionCostInCurrency(position, currencyMode, totalCostNative, quantity);
+  const realizedPnlInCurrency = resolvePositionRealizedPnlInCurrency(position, currencyMode);
+  const unitCostDisplay =
+    averageCostInCurrency !== null ? formatCurrency(averageCostInCurrency, currencyMode) : '—';
+
   if (!hasMarketPrice || latestPrice === null) {
     return {
       quantity,
       hasMarketPrice: false,
       latestPrice: null,
       averageCost,
+      averageCostInCurrency,
       totalCostNative,
+      totalCostInCurrency,
       marketValueNative: null,
+      marketValueInCurrency: null,
       marketValueDisplay: '—',
+      unitCostDisplay,
       unrealizedPnlNative: null,
+      unrealizedPnlInCurrency: null,
       unrealizedPnlPct: null,
+      unrealizedPnlPctInCurrency: null,
+      realizedPnlInCurrency,
       dailyChangePercent: null,
       dailyChangeAmountNative: null,
       dailyPnlNative: null,
@@ -206,6 +277,12 @@ export function computePositionMetrics(
   }
 
   const marketValueNative = quantity * latestPrice;
+  const marketValueInCurrency = convertPositionMonetaryValue(
+    marketValueNative,
+    positionCurrency,
+    currencyMode,
+    usdTryRate
+  );
   const unrealizedPnlNative =
     position.unrealized_pnl != null
       ? Number(position.unrealized_pnl)
@@ -213,33 +290,68 @@ export function computePositionMetrics(
   const unrealizedPnlPct =
     totalCostNative > 0 ? (unrealizedPnlNative / totalCostNative) * 100 : 0;
 
+  const unrealizedPnlInCurrency =
+    marketValueInCurrency !== null && totalCostInCurrency !== null
+      ? marketValueInCurrency - totalCostInCurrency
+      : null;
+  const unrealizedPnlPctInCurrency =
+    unrealizedPnlInCurrency !== null && totalCostInCurrency !== null && totalCostInCurrency > 0
+      ? (unrealizedPnlInCurrency / totalCostInCurrency) * 100
+      : null;
+
   const dailyChangePercent = Number(position.change_percent ?? 0);
   const dailyChangeAmountNative = Number(
     position.change_amount ?? (latestPrice * (dailyChangePercent / 100))
   );
   const dailyPnlNative = quantity * dailyChangeAmountNative;
+  const dailyPnlInCurrency = convertPositionMonetaryValue(
+    dailyPnlNative,
+    positionCurrency,
+    currencyMode,
+    usdTryRate
+  );
 
   const isDaily = pnlMode === 'DAILY';
-  const activePnlPercent = isDaily ? dailyChangePercent : unrealizedPnlPct;
-  const activePnlAmount = isDaily ? dailyPnlNative : unrealizedPnlNative;
-  const isPositive = activePnlPercent >= 0;
+  const activePnlPercent = isDaily ? dailyChangePercent : unrealizedPnlPctInCurrency;
+  const activePnlAmount = isDaily ? dailyPnlInCurrency : unrealizedPnlInCurrency;
+  const isPositive =
+    activePnlAmount !== null
+      ? activePnlAmount >= 0
+      : activePnlPercent !== null
+        ? activePnlPercent >= 0
+        : true;
 
   const activePnlLabel = isDaily ? 'G' : 'T';
-  const activePnlPercentDisplay = formatPercentage(activePnlPercent);
-  const marketValueDisplay = formatCurrency(marketValueNative, positionCurrency);
-  const dailyChangeAmountDisplay = `${dailyPnlNative >= 0 ? '+' : ''}${formatCurrency(dailyPnlNative, positionCurrency)}`;
-  const activePnlAmountDisplay = `${activePnlLabel}: ${activePnlAmount >= 0 ? '+' : ''}${formatCurrency(activePnlAmount, positionCurrency)}`;
+  const activePnlPercentDisplay =
+    activePnlPercent !== null ? formatPercentage(activePnlPercent) : '—';
+  const marketValueDisplay =
+    marketValueInCurrency !== null ? formatCurrency(marketValueInCurrency, currencyMode) : '—';
+  const dailyChangeAmountDisplay =
+    dailyPnlInCurrency !== null
+      ? `${dailyPnlInCurrency >= 0 ? '+' : ''}${formatCurrency(dailyPnlInCurrency, currencyMode)}`
+      : '—';
+  const activePnlAmountDisplay =
+    activePnlAmount !== null
+      ? `${activePnlLabel}: ${activePnlAmount >= 0 ? '+' : ''}${formatCurrency(activePnlAmount, currencyMode)}`
+      : '—';
 
   return {
     quantity,
     hasMarketPrice: true,
     latestPrice,
     averageCost,
+    averageCostInCurrency,
     totalCostNative,
+    totalCostInCurrency,
     marketValueNative,
+    marketValueInCurrency,
     marketValueDisplay,
+    unitCostDisplay,
     unrealizedPnlNative,
+    unrealizedPnlInCurrency,
     unrealizedPnlPct,
+    unrealizedPnlPctInCurrency,
+    realizedPnlInCurrency,
     dailyChangePercent,
     dailyChangeAmountNative,
     dailyPnlNative,
@@ -282,11 +394,15 @@ export interface PortfolioStats {
 
   // 4. Position PnL and Cost Basis (Cost basis does NOT include cash)
   totalCostTry: number | null;
+  totalCostUsd: number | null;
   unrealizedPnlTry: number | null;
+  unrealizedPnlUsd: number | null;
   totalPnlPct: number | null;
+  totalPnlPctUsd: number | null;
   dailyPnlTry: number | null;
   dailyPnlPct: number | null;
   totalRealizedPnlTry: number | null; // Includes sold-out instruments; never added to wealth.
+  totalRealizedPnlUsd: number | null;
 
   // 5. Valuation Completeness & Diagnostics
   isValuationComplete: boolean;
@@ -321,9 +437,13 @@ export function calculatePortfolioStats(
   const isFxRateStale = Boolean(fxRateInfo?.isStale);
 
   let knownPositionsMarketValueTry = 0;
+  let knownPositionsMarketValueUsd = 0;
   let totalCostTry = 0;
+  let totalCostUsd = 0;
+  let hasMissingCostTry = false;
+  let hasMissingCostUsd = false;
+  let hasTryExposure = false;
   let dailyPnlTry = 0;
-  let totalRealizedPnlTry = 0;
 
   let bistValueTry = 0;
   let cryptoValueTry = 0;
@@ -338,6 +458,7 @@ export function calculatePortfolioStats(
   for (const p of positions) {
     const isUsd = p.currency === 'USD';
     if (isUsd) hasUsdExposure = true;
+    else hasTryExposure = true;
 
     if (p.price_is_stale) stalePriceCount++;
 
@@ -353,15 +474,20 @@ export function calculatePortfolioStats(
     const avgCost = Number(p.average_cost) || 0;
     const remainingCost = Number(p.remaining_cost_basis) || (quantity * avgCost);
 
-    // Determine FX multiplier for this position
+    const { totalCost: posCostTry } = resolvePositionCostInCurrency(p, 'TRY', remainingCost, quantity);
+    const { totalCost: posCostUsd } = resolvePositionCostInCurrency(p, 'USD', remainingCost, quantity);
+    if (posCostTry === null) hasMissingCostTry = true;
+    else totalCostTry += posCostTry;
+    if (posCostUsd === null) hasMissingCostUsd = true;
+    else totalCostUsd += posCostUsd;
+
+    // Determine FX multiplier for current valuation
     const rateMultiplier = isUsd ? fxRate : 1;
+    const usdMultiplier = isUsd ? 1 : (fxRate !== null && fxRate > 0 ? 1 / fxRate : null);
 
-    if (rateMultiplier !== null) {
-      const posCostTry = remainingCost * rateMultiplier;
-      totalCostTry += posCostTry;
-
-      if (hasPrice && numLatest !== null) {
-        const posValueNative = quantity * numLatest;
+    if (hasPrice && numLatest !== null) {
+      const posValueNative = quantity * numLatest;
+      if (rateMultiplier !== null) {
         const posValueTry = posValueNative * rateMultiplier;
         knownPositionsMarketValueTry += posValueTry;
 
@@ -376,14 +502,27 @@ export function calculatePortfolioStats(
         else if (p.market === 'NASDAQ100') nasdaqValueTry += posValueTry;
         else if (p.market === 'FX') fxValueTry += posValueTry;
       }
+      if (usdMultiplier !== null) {
+        knownPositionsMarketValueUsd += posValueNative * usdMultiplier;
+      }
     }
   }
 
   const rawCashTry = cash?.tryBalance ?? 0;
   const rawCashUsd = cash?.usdBalance ?? 0;
-  const realizedTry = realizedPnl?.tryPnl ?? 0;
-  const realizedUsd = realizedPnl?.usdPnl ?? 0;
-  totalRealizedPnlTry = realizedTry + realizedUsd * (fxRate ?? 0);
+  let totalRealizedPnlTry: number | null = 0;
+  let totalRealizedPnlUsd: number | null = 0;
+  if (realizedPnl) {
+    if (realizedPnl.totalTryPnl !== undefined || realizedPnl.totalUsdPnl !== undefined) {
+      totalRealizedPnlTry = realizedPnl.totalTryPnl ?? null;
+      totalRealizedPnlUsd = realizedPnl.totalUsdPnl ?? null;
+    } else {
+      // Legacy server or offline cache without totalTryPnl/totalUsdPnl cannot prove
+      // cross-currency FX realized P/L (e.g. 0 USD P/L can still carry TRY FX P/L).
+      totalRealizedPnlTry = null;
+      totalRealizedPnlUsd = null;
+    }
+  }
 
   if (rawCashUsd != null && rawCashUsd > 0) {
     hasUsdExposure = true;
@@ -419,25 +558,41 @@ export function calculatePortfolioStats(
     valuationWarning = `${missingPriceCount} varlığın piyasa fiyatı henüz alınamadı, portföy toplamı kısmi gösteriliyor.`;
   } else if (hasMissingUsdRate) {
     valuationWarning = 'Canlı USD/TRY kuru alınamadı, USD varlıkların TRY toplamı eksik olabilir.';
-  } else if (isFxRateStale && hasUsdExposure) {
+  } else if (isFxRateStale && (hasUsdExposure || hasTryExposure)) {
     valuationWarning = 'USD/TRY kuru güncel olmayabilir.';
   } else if (stalePriceCount > 0) {
     valuationWarning = `${stalePriceCount} varlığın fiyatı güncel olmayabilir.`;
   }
 
   const positionsMarketValueTry = isPositionsValuationComplete ? knownPositionsMarketValueTry : null;
+  const isPositionsValuationCompleteUsd =
+    missingPriceCount === 0 && (!hasTryExposure || isFxRateAvailable);
+  const positionsMarketValueUsd = isPositionsValuationCompleteUsd ? knownPositionsMarketValueUsd : null;
   const totalPortfolioValueTry =
     isValuationComplete && cashValueTry !== null && positionsMarketValueTry !== null
       ? positionsMarketValueTry + cashValueTry
       : null;
   const knownPortfolioValueTry = knownPositionsMarketValueTry + knownCashValueTry;
 
+  const resolvedTotalCostTry = hasMissingCostTry ? null : totalCostTry;
+  const resolvedTotalCostUsd = hasMissingCostUsd ? null : totalCostUsd;
+
   const unrealizedPnlTry =
-    positionsMarketValueTry !== null && totalCostTry !== null
-      ? positionsMarketValueTry - totalCostTry
+    positionsMarketValueTry !== null && resolvedTotalCostTry !== null
+      ? positionsMarketValueTry - resolvedTotalCostTry
+      : null;
+  const unrealizedPnlUsd =
+    positionsMarketValueUsd !== null && resolvedTotalCostUsd !== null
+      ? positionsMarketValueUsd - resolvedTotalCostUsd
       : null;
   const totalPnlPct =
-    totalCostTry > 0 && unrealizedPnlTry !== null ? (unrealizedPnlTry / totalCostTry) * 100 : null;
+    resolvedTotalCostTry !== null && resolvedTotalCostTry > 0 && unrealizedPnlTry !== null
+      ? (unrealizedPnlTry / resolvedTotalCostTry) * 100
+      : null;
+  const totalPnlPctUsd =
+    resolvedTotalCostUsd !== null && resolvedTotalCostUsd > 0 && unrealizedPnlUsd !== null
+      ? (unrealizedPnlUsd / resolvedTotalCostUsd) * 100
+      : null;
   const dailyPnlPct =
     knownPositionsMarketValueTry > 0 ? (dailyPnlTry / knownPositionsMarketValueTry) * 100 : null;
 
@@ -450,12 +605,16 @@ export function calculatePortfolioStats(
     cashUsd: rawCashUsd,
     totalPortfolioValueTry,
     knownPortfolioValueTry,
-    totalCostTry,
+    totalCostTry: resolvedTotalCostTry,
+    totalCostUsd: resolvedTotalCostUsd,
     unrealizedPnlTry,
+    unrealizedPnlUsd,
     totalPnlPct,
+    totalPnlPctUsd,
     dailyPnlTry,
     dailyPnlPct,
-    totalRealizedPnlTry: realizedUsd !== 0 && !isFxRateAvailable ? null : totalRealizedPnlTry,
+    totalRealizedPnlTry,
+    totalRealizedPnlUsd,
     isValuationComplete,
     missingPriceCount,
     stalePriceCount,

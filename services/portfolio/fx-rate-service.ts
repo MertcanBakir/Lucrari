@@ -144,11 +144,21 @@ export async function fetchUsdTryRate(_options?: { forceRefresh?: boolean }): Pr
         };
       }
 
+      const rawRateAt = priceRow?.price_at ?? null;
+      const parsedRateAt = rawRateAt ? Date.parse(rawRateAt) : Number.NaN;
+      const nowMs = Date.now();
+      const isTimestampExpired =
+        !rawRateAt ||
+        !Number.isFinite(parsedRateAt) ||
+        nowMs - parsedRateAt > 98 * 60 * 60 * 1000 ||
+        parsedRateAt - nowMs > 5 * 60 * 1000;
+      const isStale = Boolean(priceRow?.is_stale) || isTimestampExpired;
+
       const result: FxRateInfo = {
         rate: numPrice,
-        rateAt: priceRow?.price_at ?? null,
-        isStale: Boolean(priceRow?.is_stale),
-        staleReason: priceRow?.stale_reason ?? null,
+        rateAt: rawRateAt,
+        isStale,
+        staleReason: priceRow?.stale_reason ?? (isTimestampExpired ? 'USD/TRY kuru güncel olmayabilir.' : null),
         isAvailable: true,
         source: 'database',
       };

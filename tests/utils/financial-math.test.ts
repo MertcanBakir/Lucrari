@@ -175,6 +175,11 @@ describe('Optional cash and open-position valuation', () => {
     price_at: null, provider_code: null, price_is_stale: false, price_stale_reason: null,
   };
   const fx: FxRateInfo = { rate: 30, rateAt: null, isStale: false, staleReason: null, isAvailable: true, source: 'database' };
+  it('warns about stale FX for TRY-only holdings while retaining the valuation', () => {
+    const stats = calculatePortfolioStats([position], null, { ...fx, isStale: true });
+    expect(stats.valuationWarning).toContain('USD/TRY kuru');
+    expect(stats.totalPortfolioValueTry).toBe(2000);
+  });
   it('values holdings without any cash setup', () => {
     const stats = calculatePortfolioStats([position], null, null);
     expect(stats.totalPortfolioValueTry).toBe(2000);
@@ -184,23 +189,64 @@ describe('Optional cash and open-position valuation', () => {
     expect(stats.valuationWarning).toBeNull();
   });
   it('adds optional manual cash without double-counting realized profit', () => {
-    const stats = calculatePortfolioStats([position], { tryBalance: 500, usdBalance: 10 }, fx, { tryPnl: 1000, usdPnl: 5 });
+    const stats = calculatePortfolioStats([position], { tryBalance: 500, usdBalance: 10 }, fx, {
+      tryPnl: 1000, usdPnl: 5, totalTryPnl: 1000, totalUsdPnl: 5,
+    });
     expect(stats.totalPortfolioValueTry).toBe(2800);
-    expect(stats.totalRealizedPnlTry).toBe(1150);
+    expect(stats.totalRealizedPnlTry).toBe(1000);
+    expect(stats.totalRealizedPnlUsd).toBe(5);
     expect(stats.unrealizedPnlTry).toBe(500);
     expect(stats.dailyPnlTry).toBe(100);
   });
   it('keeps closed-position sale profit even with no open holdings', () => {
-    const stats = calculatePortfolioStats([], null, null, { tryPnl: 1400, usdPnl: 0 });
+    const stats = calculatePortfolioStats([], null, null, { tryPnl: 1400, usdPnl: 0, totalTryPnl: 1400, totalUsdPnl: 0 });
     expect(stats.totalPortfolioValueTry).toBe(0);
     expect(stats.totalRealizedPnlTry).toBe(1400);
   });
-  it('does not invent USD valuation when FX is missing', () => {
-    const stats = calculatePortfolioStats([position], { tryBalance: 50, usdBalance: 10 }, null, { tryPnl: 0, usdPnl: 5 });
+  it('does not invent USD valuation or missing historical FX when FX is missing', () => {
+    const stats = calculatePortfolioStats([position], { tryBalance: 50, usdBalance: 10 }, null, {
+      tryPnl: 0, usdPnl: 5, totalTryPnl: null, totalUsdPnl: 5,
+    });
     expect(stats.totalPortfolioValueTry).toBeNull();
     expect(stats.cashValueTry).toBeNull();
     expect(stats.totalRealizedPnlTry).toBeNull();
+    expect(stats.totalRealizedPnlUsd).toBe(5);
     expect(stats.knownPortfolioValueTry).toBe(2050);
+
+    // Legacy cache/RPC without totalTryPnl/totalUsdPnl must not assume 0 in one currency means 0 in the other.
+    const legacyMixed = calculatePortfolioStats([position], null, fx, { tryPnl: 1000, usdPnl: 5 });
+    expect(legacyMixed.totalRealizedPnlTry).toBeNull();
+    expect(legacyMixed.totalRealizedPnlUsd).toBeNull();
+    const legacyZero = calculatePortfolioStats([position], null, fx, { tryPnl: 0, usdPnl: 0 });
+    expect(legacyZero.totalRealizedPnlTry).toBeNull();
+    expect(legacyZero.totalRealizedPnlUsd).toBeNull();
+  });
+  it('computes USD unrealized P/L from transaction-date cost basis rather than live FX', () => {
+    const fxPosition: PortfolioPosition = {
+      ...position,
+      quantity: 1,
+      average_cost: 1000,
+      remaining_cost_basis: 1000,
+      latest_price: 1200,
+      market_value: 1200,
+      unrealized_pnl: 200,
+      remaining_cost_try: 1000,
+      remaining_cost_usd: 50,
+      average_cost_try: 1000,
+      average_cost_usd: 50,
+      realized_pnl_try: 0,
+      realized_pnl_usd: 0,
+    };
+    const metricsUsd = computePositionMetrics(fxPosition, 'TOTAL', 'USD', 30);
+    expect(metricsUsd.totalCostInCurrency).toBe(50);
+    expect(metricsUsd.marketValueInCurrency).toBe(40);
+    expect(metricsUsd.unrealizedPnlInCurrency).toBe(-10);
+    expect(metricsUsd.unrealizedPnlPctInCurrency).toBeCloseTo(-20);
+
+    const stats = calculatePortfolioStats([fxPosition], null, fx);
+    expect(stats.totalCostUsd).toBe(50);
+    expect(stats.unrealizedPnlUsd).toBe(-10);
+    expect(stats.totalPnlPctUsd).toBeCloseTo(-20);
   });
   it('keeps absent prices distinct from zero and excludes empty cash allocations', () => {
     expect(calculatePortfolioStats([{ ...position, latest_price: null }], null, null).positionsMarketValueTry).toBeNull();

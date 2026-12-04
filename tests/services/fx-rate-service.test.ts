@@ -41,6 +41,7 @@ describe('USD/TRY FX Rate Service & Live Valuation', () => {
                 eq: () => ({
                   maybeSingle: async () => {
                     callCount++;
+                    const liveTimestamp = new Date().toISOString();
                     return {
                       data: {
                         id: 'fx-usdtry-uuid-1234',
@@ -48,7 +49,7 @@ describe('USD/TRY FX Rate Service & Live Valuation', () => {
                         market: 'FX',
                         instrument_latest_prices: {
                           price: 35.45,
-                          price_at: '2026-08-26T10:00:00Z',
+                          price_at: liveTimestamp,
                           is_stale: false,
                           stale_reason: null,
                         },
@@ -71,9 +72,64 @@ describe('USD/TRY FX Rate Service & Live Valuation', () => {
     assert.equal(callCount, 1);
     assert.equal(result.isAvailable, true);
     assert.equal(result.rate, 35.45);
-    assert.equal(result.rateAt, '2026-08-26T10:00:00Z');
+    assert.ok(result.rateAt !== null);
     assert.equal(result.isStale, false);
     assert.equal(result.source, 'database');
+  });
+
+  it('should accept a 97-hour-old rate and flag rates older than 98 hours or in the future', async () => {
+    let oldAt = new Date(Date.now() - 97 * 60 * 60 * 1000).toISOString();
+    setSupabaseClientForTesting({
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: {
+                    id: 'fx-usdtry-uuid-1234',
+                    symbol: 'USDTRY',
+                    market: 'FX',
+                    instrument_latest_prices: { price: 35.45, price_at: oldAt, is_stale: false, stale_reason: null },
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    } as any);
+    const freshResult = await fetchUsdTryRate({ forceRefresh: true });
+    assert.equal(freshResult.isStale, false);
+    oldAt = new Date(Date.now() - 99 * 60 * 60 * 1000).toISOString();
+    const oldResult = await fetchUsdTryRate({ forceRefresh: true });
+    assert.equal(oldResult.isStale, true);
+
+    const futureAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    setSupabaseClientForTesting({
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: {
+                    id: 'fx-usdtry-uuid-1234',
+                    symbol: 'USDTRY',
+                    market: 'FX',
+                    instrument_latest_prices: { price: 35.45, price_at: futureAt, is_stale: false, stale_reason: null },
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    } as any);
+    const futureResult = await fetchUsdTryRate({ forceRefresh: true });
+    assert.equal(futureResult.isStale, true);
   });
 
   it('should flag stale USD/TRY rate correctly', async () => {

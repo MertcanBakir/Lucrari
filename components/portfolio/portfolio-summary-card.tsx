@@ -5,7 +5,7 @@ import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { formatPercentage } from '@/utils/financial-formatters';
+import { formatCurrency, formatPercentage } from '@/utils/financial-formatters';
 import {
   formatPortfolioValue,
   type CurrencyMode,
@@ -39,10 +39,25 @@ export function PortfolioSummaryCard({
   const theme = Colors[isDark ? 'dark' : 'light'];
 
   const isDaily = pnlMode === 'DAILY';
-  const activeAmount = isDaily ? stats.dailyPnlTry : stats.unrealizedPnlTry;
-  const activePct = isDaily ? stats.dailyPnlPct : stats.totalPnlPct;
+  const activeAmount = isDaily
+    ? stats.dailyPnlTry
+    : currencyMode === 'TRY'
+      ? stats.unrealizedPnlTry
+      : stats.unrealizedPnlUsd;
+  const activePct = isDaily
+    ? stats.dailyPnlPct
+    : currencyMode === 'TRY'
+      ? stats.totalPnlPct
+      : stats.totalPnlPctUsd;
   const hasPnl = activeAmount !== null && activePct !== null;
   const isPositive = (activeAmount ?? 0) >= 0;
+  const activeAmountDisplay = isDaily
+    ? formatPortfolioValue(activeAmount, currencyMode, usdTryRate)
+    : activeAmount !== null
+      ? formatCurrency(activeAmount, currencyMode)
+      : '—';
+  const realizedAmount = currencyMode === 'TRY' ? stats.totalRealizedPnlTry : stats.totalRealizedPnlUsd;
+  const realizedDisplay = realizedAmount !== null ? formatCurrency(realizedAmount, currencyMode) : '—';
 
   // Portfolio total value
   const totalValue =
@@ -132,7 +147,7 @@ export function PortfolioSummaryCard({
               { color: hasPnl ? (isPositive ? theme.positive : theme.negative) : theme.textMuted },
             ]}
           >
-            {hasPnl ? `${isPositive ? '+' : ''}${formatPortfolioValue(activeAmount, currencyMode, usdTryRate)}` : '—'}
+            {hasPnl ? `${isPositive ? '+' : ''}${activeAmountDisplay}` : '—'}
           </Text>
         </View>
 
@@ -169,7 +184,7 @@ export function PortfolioSummaryCard({
 
       <View style={styles.breakdownRow}>
         <Text style={[styles.breakdownLabel, { color: theme.textSecondary }]}>Satışlardan Kâr / Zarar:</Text>
-        <Text style={[styles.breakdownValue, { color: theme.text }]}>{formatPortfolioValue(stats.totalRealizedPnlTry, currencyMode, usdTryRate)}</Text>
+        <Text style={[styles.breakdownValue, { color: theme.text }]}>{realizedDisplay}</Text>
       </View>
 
       {/* Valuation Warning Notification */}

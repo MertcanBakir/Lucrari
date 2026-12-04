@@ -196,6 +196,8 @@ export interface Database {
           reversed_at: string | null;
           reversal_reason: string | null;
           reversal_client_request_id: string | null;
+          usd_try_rate: number | null;
+          usd_try_rate_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -732,7 +734,15 @@ export interface Database {
       };
       get_portfolio_cash: { Args: { p_portfolio_id: string }; Returns: { try_balance: number; usd_balance: number } };
       set_portfolio_cash: { Args: { p_portfolio_id: string; p_try_balance: number; p_usd_balance: number }; Returns: { try_balance: number; usd_balance: number } };
-      get_portfolio_realized_pnl: { Args: { p_portfolio_id: string }; Returns: { try_pnl: number; usd_pnl: number } };
+      get_portfolio_realized_pnl: {
+        Args: { p_portfolio_id: string };
+        Returns: {
+          try_pnl: number;
+          usd_pnl: number;
+          total_try_pnl?: number | null;
+          total_usd_pnl?: number | null;
+        };
+      };
       set_updated_at: {
         Args: Record<PropertyKey, never>;
         Returns: unknown;
@@ -761,6 +771,12 @@ export interface Database {
           price_stale_reason: string | null;
           market_value: number | null;
           unrealized_pnl: number | null;
+          remaining_cost_try?: number | null;
+          remaining_cost_usd?: number | null;
+          average_cost_try?: number | null;
+          average_cost_usd?: number | null;
+          realized_pnl_try?: number | null;
+          realized_pnl_usd?: number | null;
         }[];
       };
       record_portfolio_transaction: {
@@ -971,4 +987,6 @@ export type TablesUpdate<T extends keyof Database['public']['Tables']> = Databas
 export interface PortfolioRealizedPnl {
   tryPnl: number;
   usdPnl: number;
+  totalTryPnl?: number | null;
+  totalUsdPnl?: number | null;
 }

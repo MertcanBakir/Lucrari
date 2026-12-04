@@ -27,8 +27,8 @@ import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { formatCurrency, formatPercentage } from '@/utils/financial-formatters';
 import {
-  convertUsdToTry,
-  convertTryToUsd,
+  computePositionMetrics,
+  convertPositionMonetaryValue,
   type CurrencyMode,
 } from '@/utils/financial-math';
 import type { PortfolioPosition } from '@/types/database';
@@ -38,6 +38,7 @@ export interface PositionDetailModalProps {
   position: PortfolioPosition | null;
   currencyMode: CurrencyMode;
   usdTryRate: number | null;
+  isFxRateStale?: boolean;
   onClose: () => void;
   onTrade: (action: 'BUY' | 'SELL') => void;
 }
@@ -47,6 +48,7 @@ export function PositionDetailModal({
   position,
   currencyMode,
   usdTryRate,
+  isFxRateStale = false,
   onClose,
   onTrade,
 }: PositionDetailModalProps) {
@@ -57,50 +59,21 @@ export function PositionDetailModal({
 
   if (!position) return null;
 
-  const isUsd = position.currency === 'USD';
   const isStale = Boolean(position.price_is_stale);
 
-  const rawLatest = position.latest_price;
-  const numLatest = rawLatest != null ? Number(rawLatest) : null;
-  const hasPrice = numLatest != null && Number.isFinite(numLatest) && numLatest > 0;
-  const latestPrice = hasPrice ? numLatest : null;
+  const metrics = computePositionMetrics(position, 'TOTAL', currencyMode, usdTryRate);
+  const hasPrice = metrics.hasMarketPrice;
+  const latestPrice = metrics.latestPrice;
+  const posValDisplay = metrics.marketValueDisplay;
+  const unitCostDisplay = metrics.unitCostDisplay;
 
-  const qty = Number(position.quantity) || 0;
-  const avgCost = Number(position.average_cost ?? 0) || 0;
-  const posCostNative = Number(position.remaining_cost_basis) || (qty * avgCost);
-  const realizedPnl = Number(position.realized_pnl) || 0;
+  // Unrealized PnL in selected display currency
+  const totalPnlAmount = metrics.unrealizedPnlInCurrency;
+  const totalPnlPct = metrics.unrealizedPnlPctInCurrency;
+  const isTotalPos = totalPnlAmount !== null ? totalPnlAmount >= 0 : true;
 
-  // Market Value in Native Currency
-  const posValNative = hasPrice && latestPrice !== null ? qty * latestPrice : null;
-
-  // Market Value in Display Currency
-  let posValDisplay = '—';
-  if (posValNative !== null) {
-    if (currencyMode === 'USD') {
-      if (isUsd) {
-        posValDisplay = formatCurrency(posValNative, 'USD');
-      } else {
-        const usd = convertTryToUsd(posValNative, usdTryRate);
-        posValDisplay = usd !== null ? formatCurrency(usd, 'USD') : '—';
-      }
-    } else {
-      if (!isUsd) {
-        posValDisplay = formatCurrency(posValNative, 'TRY');
-      } else {
-        const tryVal = convertUsdToTry(posValNative, usdTryRate);
-        posValDisplay = tryVal !== null ? formatCurrency(tryVal, 'TRY') : '—';
-      }
-    }
-  }
-
-  // Unrealized PnL
-  const totalPnlNative =
-    hasPrice && posValNative !== null
-      ? (position.unrealized_pnl != null ? Number(position.unrealized_pnl) : posValNative - posCostNative)
-      : null;
-  const totalPnlPct =
-    totalPnlNative !== null && posCostNative > 0 ? (totalPnlNative / posCostNative) * 100 : null;
-  const isTotalPos = totalPnlNative !== null ? totalPnlNative >= 0 : true;
+  // Realized PnL in selected display currency
+  const realizedPnl = metrics.realizedPnlInCurrency;
 
   // Daily PnL
   const dailyPct = position.change_percent != null ? Number(position.change_percent) : null;
@@ -108,7 +81,13 @@ export function PositionDetailModal({
     hasPrice && latestPrice !== null && dailyPct !== null
       ? Number(position.change_amount ?? (latestPrice * (dailyPct / 100)))
       : null;
-  const dailyPnlNative = dailyAmtNative !== null ? qty * dailyAmtNative : null;
+  const dailyPnlNative = dailyAmtNative !== null ? metrics.quantity * dailyAmtNative : null;
+  const dailyPnlInCurrency = convertPositionMonetaryValue(
+    dailyPnlNative,
+    position.currency,
+    currencyMode,
+    usdTryRate
+  );
   const isDailyPos = dailyPct !== null ? dailyPct >= 0 : true;
 
   return (
@@ -129,6 +108,7 @@ export function PositionDetailModal({
             bounces={false}
             contentContainerStyle={styles.modalScrollableInner}
           >
+            {isFxRateStale && <Text style={{ color: theme.warning, fontSize: 12 }}>USD/TRY kuru güncel olmayabilir.</Text>}
             <View style={styles.modalHeaderRow}>
               <View>
                 <View style={styles.symbolRow}>
@@ -196,7 +176,7 @@ export function PositionDetailModal({
                     Ortalama Maliyet
                   </Text>
                   <Text style={[styles.detailGridVal, { color: theme.text }]}>
-                    {formatCurrency(avgCost, position.currency)}
+                    {unitCostDisplay}
                   </Text>
                 </View>
                 <View style={styles.detailGridCol}>
@@ -226,7 +206,7 @@ export function PositionDetailModal({
                     ]}
                   >
                     {dailyPct !== null ? (
-                      `${isDailyPos ? '+' : ''}${formatPercentage(dailyPct)}${dailyPnlNative !== null ? ` (${isDailyPos ? '+' : ''}${formatCurrency(dailyPnlNative, position.currency)})` : ''}`
+                      `${isDailyPos ? '+' : ''}${formatPercentage(dailyPct)}${dailyPnlInCurrency !== null ? ` (${isDailyPos ? '+' : ''}${formatCurrency(dailyPnlInCurrency, currencyMode)})` : ''}`
                     ) : (
                       '—'
                     )}
@@ -242,8 +222,8 @@ export function PositionDetailModal({
                       { color: isTotalPos ? theme.positive : theme.negative },
                     ]}
                   >
-                    {totalPnlPct !== null && totalPnlNative !== null ? (
-                      `${isTotalPos ? '+' : ''}${formatPercentage(totalPnlPct)} (${isTotalPos ? '+' : ''}${formatCurrency(totalPnlNative, position.currency)})`
+                    {totalPnlPct !== null && totalPnlAmount !== null ? (
+                      `${isTotalPos ? '+' : ''}${formatPercentage(totalPnlPct)} (${isTotalPos ? '+' : ''}${formatCurrency(totalPnlAmount, currencyMode)})`
                     ) : (
                       '—'
                     )}
@@ -252,7 +232,7 @@ export function PositionDetailModal({
               </View>
 
               {/* Optional Row 4: Satışlardan Kâr / Zarar */}
-              {realizedPnl !== 0 && (
+              {(realizedPnl === null || realizedPnl !== 0) && (
                 <>
                   <View style={[styles.gridDivider, { backgroundColor: theme.borderSubtle }]} />
                   <View style={styles.detailGridRow}>
@@ -263,11 +243,12 @@ export function PositionDetailModal({
                       <Text
                         style={[
                           styles.detailGridVal,
-                          { color: realizedPnl >= 0 ? theme.positive : theme.negative },
+                          { color: realizedPnl === null ? theme.textMuted : realizedPnl >= 0 ? theme.positive : theme.negative },
                         ]}
                       >
-                        {realizedPnl >= 0 ? '+' : ''}
-                        {formatCurrency(realizedPnl, position.currency)}
+                        {realizedPnl === null
+                          ? '—'
+                          : `${realizedPnl >= 0 ? '+' : ''}${formatCurrency(realizedPnl, currencyMode)}`}
                       </Text>
                     </View>
                   </View>

@@ -151,7 +151,8 @@ export function formatPortfolioRpcError(err: unknown): string {
 
   if (combined.includes('portfolio_chart_invalid_filter')) return 'Geçersiz grafik filtresi seçildi.';
   if (combined.includes('portfolio_instrument_price_missing')) return 'Bazı varlıkların fiyatları alınamadığı için güncel değer kaydedilemedi.';
-  if (combined.includes('portfolio_fx_price_missing')) return 'Dolar kuru alınamadığı için güncel değer kaydedilemedi.';
+  if (combined.includes('portfolio_fx_price_missing')) return 'Geçerli dolar kuru alınamadığı için işlem veya değer kaydedilemedi.';
+  if (combined.includes('portfolio_backdated_transaction_not_allowed')) return 'Geçmiş tarihli işlem kaydına izin verilmiyor. Lütfen işlemi yeniden başlatın.';
 
   // Domain-specific PostgreSQL RPC errors
   if (combined.includes('42501') || combined.includes('permission denied')) {
