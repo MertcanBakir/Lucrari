@@ -1,5 +1,7 @@
 import { buildComparison } from '@/services/portfolio/portfolio-comparison-service';
 
+jest.mock('@/services/supabase/client', () => ({ getSupabaseClient: jest.fn() }));
+
 describe('portfolio benchmark comparisons', () => {
   const inputs = {
     snapshots: [
@@ -67,5 +69,24 @@ describe('benchmark reference dates', () => {
   it('does not compare index values across different base periods', () => {
     const rows = buildComparison({ ...base, inflation: base.inflation.map(i => i.month === '2026-02-01' ? { ...i, base: '2026' } : i) }, 'TRY');
     expect(rows[1].TR_CPI).toBeNull();
+  });
+});
+
+describe('comparison RPC validation', () => {
+  const { fetchComparison } = jest.requireActual<typeof import('@/services/portfolio/portfolio-comparison-service')>('@/services/portfolio/portfolio-comparison-service');
+  const { getSupabaseClient } = jest.requireMock('@/services/supabase/client');
+  const rpc = jest.fn();
+  beforeEach(() => { rpc.mockReset(); getSupabaseClient.mockReturnValue({ rpc }); });
+  it('returns validated empty comparison arrays', async () => {
+    rpc.mockResolvedValue({ data: { snapshots: [], flows: [], market: [], inflation: [] }, error: null });
+    await expect(fetchComparison('p', 'ALL', '1M', 'TRY')).resolves.toEqual([]);
+  });
+  it.each([null, [], {}, { snapshots: [], flows: [], market: [], inflation: null }])('rejects malformed payload %#', async data => {
+    rpc.mockResolvedValue({ data, error: null });
+    await expect(fetchComparison('p', 'ALL', '1M', 'TRY')).rejects.toThrow();
+  });
+  it('reports RPC failures', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'offline' } });
+    await expect(fetchComparison('p', 'ALL', '1M', 'TRY')).rejects.toThrow();
   });
 });
