@@ -3,6 +3,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import PortfolioChartScreen from '@/app/portfolio-chart';
 import { useAuth } from '@/context/auth-context';
+import { usePortfolioComparison } from '@/hooks/use-portfolio-comparison';
+import { usePortfolioChartReturn } from '@/hooks/use-portfolio-chart-return';
 import { usePortfolioChart } from '@/hooks/use-portfolio-chart';
 import { PortfolioLineChart } from '@/components/portfolio-chart/portfolio-line-chart';
 import type { PortfolioChartPoint } from '@/types/portfolio-chart';
@@ -10,12 +12,16 @@ import type { PortfolioChartPoint } from '@/types/portfolio-chart';
 const mockBack = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ back: mockBack }), useLocalSearchParams: jest.fn(() => ({ currency: 'USD' })) }));
 jest.mock('@/context/auth-context', () => ({ useAuth: jest.fn() }));
+jest.mock('@/hooks/use-portfolio-comparison', () => ({ usePortfolioComparison: jest.fn() }));
+jest.mock('@/hooks/use-portfolio-chart-return', () => ({ usePortfolioChartReturn: jest.fn() }));
 jest.mock('@/hooks/use-portfolio-chart', () => ({ usePortfolioChart: jest.fn() }));
 const points: PortfolioChartPoint[] = [{ date: '2026-11-01', value: 100, calculationVersion: 2, isPartial: false,
   missingFx: false, missingMarketPnl: false, capturedAt: null, sourceCount: 1 }];
 const refresh = jest.fn();
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(usePortfolioComparison).mockReturnValue({ points: [], loading: false, error: false });
+  jest.mocked(usePortfolioChartReturn).mockReturnValue({ data: null, loading: false, error: false });
   jest.mocked(useAuth).mockReturnValue({ userId: 'a', isAuthReady: true, retryAuth: jest.fn() } as unknown as ReturnType<typeof useAuth>);
   jest.mocked(usePortfolioChart).mockReturnValue({ points, name: 'Ana Portföy', isLoading: false, error: null, refresh, isStale: false });
 });
@@ -126,4 +132,45 @@ it('retries authentication when chart history cannot load for a signed-out accou
 afterEach(() => {
   jest.mocked(useAppTheme).mockReturnValue({ colorScheme: 'light' } as ReturnType<typeof useAppTheme>);
   jest.restoreAllMocks();
+});
+
+it('shows total return based on gross purchases and handles missing denominators', () => {
+  const hook = jest.mocked(usePortfolioChartReturn);
+  hook.mockReturnValue({ data: { date: '2026-11-01', capturedAt: '2026-11-01T12:00:00Z', pnl: 20, invested: 100, isPartial: false }, loading: false, error: false });
+  const view = render(<PortfolioChartScreen />);
+  expect(screen.getByText(/%20,00/)).toBeOnTheScreen();
+  expect(screen.getByText(/yeniden yapılan alışlar da dahildir/)).toBeOnTheScreen();
+  hook.mockReturnValue({ data: { date: '2026-11-01', capturedAt: '2026-11-01T12:00:00Z', pnl: -20, invested: 0, isPartial: false }, loading: false, error: false });
+  view.rerender(<PortfolioChartScreen />);
+  expect(screen.queryByText(/%20,00/)).toBeNull();
+});
+
+it('selects comparisons and removes the dollar option when USD is selected', () => {
+  jest.mocked(useLocalSearchParams).mockReturnValue({ currency: 'TRY' });
+  jest.mocked(usePortfolioComparison).mockReturnValue({ points: [{ date: '2026-11-01', at: '2026-11-01T12:00:00Z', portfolio: 0, BIST100: 0, NASDAQ100: 0, USDTRY: 0, TR_CPI: 0, US_CPI: 0 }], loading: false, error: false });
+  render(<PortfolioChartScreen />);
+  fireEvent.press(screen.getByText('Getiri %'));
+  fireEvent.press(screen.getByText('Dolar'));
+  expect(screen.getByLabelText('Karşılaştırmalı getiri grafiği')).toBeOnTheScreen();
+  fireEvent.press(screen.getByLabelText('Grafik para birimini değiştir'));
+  expect(screen.queryByText('Dolar')).toBeNull();
+});
+
+it('explains that approximate return excludes manually entered cash', () => {
+  jest.mocked(useLocalSearchParams).mockReturnValue({ currency: 'TRY' });
+  render(<PortfolioChartScreen />);
+  fireEvent.press(screen.getByText('Getiri %'));
+  expect(screen.getByText(/Getiri, alış ve satış işlemlerine göre yaklaşık hesaplanır; elle girilen nakit dahil değildir/)).toBeOnTheScreen();
+});
+
+it('hides value chart warnings and capture status in the return tab', () => {
+  jest.mocked(usePortfolioChart).mockReturnValue({ points: [{ ...points[0], sourceCount: 20, missingFx: true, isPartial: true, capturedAt: '2026-11-02T12:00:00Z' }], name: 'Portföy', isLoading: false, error: 'Değer verisi hatası', refresh, isStale: true });
+  render(<PortfolioChartScreen />);
+  expect(screen.getByText(/Son yüklenen grafik gösteriliyor/)).toBeOnTheScreen();
+  fireEvent.press(screen.getByText('Getiri %'));
+  expect(screen.queryByText(/Son yüklenen grafik gösteriliyor/)).toBeNull();
+  expect(screen.queryByText(/Son kayıt:/)).toBeNull();
+  expect(screen.queryByText(/uç değerleri koruyan/)).toBeNull();
+  expect(screen.queryByText(/Geçmiş kur veya piyasa bazında/)).toBeNull();
+  expect(screen.queryByText(/güncel olmayan fiyat veya USD\/TRY kuru kullanılmış olabilir/)).toBeNull();
 });

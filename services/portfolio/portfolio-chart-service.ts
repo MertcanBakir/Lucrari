@@ -55,3 +55,24 @@ export async function refreshPortfolioChartSnapshot(portfolioId: string, force =
   inFlightCaptures.set(portfolioId, task);
   try { await task; } finally { if (inFlightCaptures.get(portfolioId) === task) inFlightCaptures.delete(portfolioId); }
 }
+
+export interface PortfolioChartReturn {
+  date: string;
+  capturedAt: string;
+  pnl: number | null;
+  invested: number | null;
+  isPartial: boolean;
+}
+
+export async function fetchPortfolioChartReturn(portfolioId: string, market: ChartQuery['market'], currency: ChartQuery['currency']): Promise<PortfolioChartReturn | null> {
+  const { data, error } = await getSupabaseClient().rpc('get_portfolio_chart_return', {
+    p_portfolio_id: portfolioId, p_market: market, p_currency: currency,
+  });
+  if (error) throw createPortfolioOperationError('Kâr/zarar oranı yüklenemedi', error);
+  if (data === null) return null;
+  if (Array.isArray(data) || typeof data !== 'object' || typeof data.date !== 'string' || typeof data.capturedAt !== 'string' ||
+    typeof data.isPartial !== 'boolean' || [data.pnl, data.invested].some(v => v !== null && (typeof v !== 'number' || !Number.isFinite(v)))) {
+    throw createPortfolioOperationError('Kâr/zarar oranı doğrulanamadı.');
+  }
+  return data as unknown as PortfolioChartReturn;
+}

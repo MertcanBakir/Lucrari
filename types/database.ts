@@ -728,6 +728,8 @@ export interface Database {
       get_notification_preferences: { Args: Record<PropertyKey, never>; Returns: Json };
       set_notification_preferences: { Args: { p_timezone: string; p_earnings_morning: boolean; p_macro_morning: boolean; p_earnings_midday: boolean; p_daily_portfolio: boolean; p_countries: string[]; p_min_importance: number }; Returns: undefined };
       refresh_portfolio_chart: { Args: { p_portfolio_id: string }; Returns: Json };
+      get_portfolio_comparison_inputs: { Args: { p_portfolio_id: string; p_market: string; p_range: string }; Returns: Json };
+      get_portfolio_chart_return: { Args: { p_portfolio_id: string; p_market: string; p_currency: string }; Returns: Json };
       get_portfolio_chart: {
         Args: { p_portfolio_id: string; p_range: string; p_market: string; p_currency: string; p_metric: string };
         Returns: { snapshot_date: string; value: number | null; calculation_version: number; is_partial: boolean; missing_fx: boolean; missing_market_pnl: boolean; captured_at: string | null; source_count: number }[];

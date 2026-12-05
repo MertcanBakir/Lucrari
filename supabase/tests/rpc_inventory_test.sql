@@ -12,6 +12,8 @@ declare
     "get_notification_preferences_v2": "authenticated",
     "get_portfolio_cash": "authenticated",
     "get_portfolio_chart": "authenticated",
+    "get_portfolio_chart_return": "authenticated",
+    "get_portfolio_comparison_inputs": "authenticated",
     "get_portfolio_positions": "authenticated",
     "get_portfolio_realized_pnl": "authenticated",
     "notification_worker_claim": "service_role",
