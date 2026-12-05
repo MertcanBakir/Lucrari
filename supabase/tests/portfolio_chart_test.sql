@@ -35,6 +35,7 @@ set local role authenticated;
 do $$ declare p uuid:=current_setting('test.portfolio')::uuid; rows_n integer; amount numeric; r record;
 begin
  if not exists(select 1 from public.portfolios where id=current_setting('test.portfolio')::uuid) then raise exception 'Owner cannot read own portfolio'; end if;
+ if jsonb_array_length(public.get_portfolio_comparison_inputs(p,'ALL','ALL')->'snapshots') <> 2 then raise exception 'Comparison snapshot history incorrect'; end if;
  select count(*),max(value) into rows_n,amount from public.get_portfolio_chart(p,'ALL','ALL','USD','VALUE');
  if rows_n is distinct from 2 or amount is distinct from 150 then raise exception 'Historical FX conversion failed'; end if;
  select max(value) into amount from public.get_portfolio_chart(p,'ALL','ALL','USD','PNL');
@@ -51,6 +52,8 @@ begin
  perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
  if exists(select 1 from public.portfolios where id=p) then raise exception 'Portfolio ownership RLS leaked'; end if;
  if exists(select 1 from public.portfolio_snapshot_markets where snapshot_id in(select id from public.portfolio_snapshots where portfolio_id=p)) then raise exception 'Market RLS leaked'; end if;
+ begin perform public.get_portfolio_comparison_inputs(p,'ALL','ALL'); raise exception 'Cross-user comparison accepted';
+ exception when raise_exception then if sqlerrm<>'portfolio_not_found_or_forbidden' then raise; end if; end;
  begin perform public.get_portfolio_chart(p); raise exception 'Cross-user chart accepted';
  exception when raise_exception then if sqlerrm<>'portfolio_not_found_or_forbidden' then raise; end if; end;
  begin perform public.refresh_portfolio_chart(p); raise exception 'Cross-user refresh accepted';
