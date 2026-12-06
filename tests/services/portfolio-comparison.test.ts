@@ -18,6 +18,40 @@ describe('portfolio benchmark comparisons', () => {
     expect(rows[1].portfolio).toBe(0);
     expect(rows[1].USDTRY).toBeNull();
   });
+  it('sorts by snapshot date even when capture times are reversed or absent', () => {
+    const snapshots = [
+      { ...inputs.snapshots[1], date: '2026-12-07', at: '2026-12-06T21:05:00Z', value: 110 },
+      { ...inputs.snapshots[0], date: '2026-12-06', at: '2026-12-06T21:30:00Z', value: 100 },
+      { ...inputs.snapshots[1], date: '2026-12-08', at: null, value: 121 },
+    ];
+    const rows = buildComparison({ ...inputs, snapshots, flows: [] }, 'TRY');
+    expect(rows.map(row => row.date)).toEqual(['2026-12-06', '2026-12-07', '2026-12-08']);
+    expect(rows[1].portfolio).toBeCloseTo(10);
+    expect(rows[2].portfolio).toBeCloseTo(21);
+    expect(rows[0].at).toBe('2026-12-06T21:30:00Z');
+  });
+  it.each(['2026-12-06T21:00:00Z', '2026-12-06T21:10:00Z'])('assigns Istanbul midnight and later flows to the new day: %s', at => {
+    const snapshots = [
+      { ...inputs.snapshots[0], date: '2026-12-05', value: 100 },
+      { ...inputs.snapshots[0], date: '2026-12-06', value: 100 },
+      { ...inputs.snapshots[1], date: '2026-12-07', value: 150 },
+    ];
+    const flows = [{ at, amount: 50, currency: 'TRY' as const, fx: 40, type: 'BUY' as const }];
+    const rows = buildComparison({ ...inputs, snapshots, flows }, 'TRY');
+    expect(rows[1].portfolio).toBeCloseTo(0);
+    expect(rows[2].portfolio).toBeCloseTo(0);
+  });
+  it('assigns a flow immediately before Istanbul midnight to the previous day', () => {
+    const snapshots = [
+      { ...inputs.snapshots[0], date: '2026-12-05', value: 100 },
+      { ...inputs.snapshots[0], date: '2026-12-06', value: 150 },
+      { ...inputs.snapshots[1], date: '2026-12-07', value: 150 },
+    ];
+    const flows = [{ at: '2026-12-06T20:59:59Z', amount: 50, currency: 'TRY' as const, fx: 40, type: 'BUY' as const }];
+    const rows = buildComparison({ ...inputs, snapshots, flows }, 'TRY');
+    expect(rows[1].portfolio).toBeCloseTo(0);
+    expect(rows[2].portfolio).toBeCloseTo(0);
+  });
   it('does not invent a portfolio return when the starting exchange rate is missing', () => {
     const rows = buildComparison({ ...inputs, snapshots: [{ ...inputs.snapshots[0], fx: null }, inputs.snapshots[1]] }, 'USD');
     expect(rows).toEqual([]);

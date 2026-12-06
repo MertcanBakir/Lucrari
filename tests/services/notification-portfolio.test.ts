@@ -20,6 +20,16 @@ it('loads the exact owned snapshot and calculates daily PNL from absolute PNL, n
   expect(query.select.mock.calls[0][0]).not.toContain('total_value_base');
   expect(query.eq.mock.calls).toEqual([['id', id], ['portfolio_id', id], ['snapshot_date', '2026-11-19'], ['portfolio_id', id], ['snapshot_date', '2026-11-18']]);
 });
+it.each([2, 3])('opens successful version %i summaries', async version => {
+  maybeSingle.mockReset().mockResolvedValueOnce({ data: { ...snapshot, calculation_version: version } })
+    .mockResolvedValueOnce({ data: { ...previous, calculation_version: version } });
+  expect((await fetchNotificationPortfolioSummary(target)).dailyPnl).toBe(20);
+});
+it.each([[2, 3], [3, 2]])('does not compare version %i with version %i', async (current, prior) => {
+  maybeSingle.mockReset().mockResolvedValueOnce({ data: { ...snapshot, calculation_version: current } })
+    .mockResolvedValueOnce({ data: { ...previous, calculation_version: prior } });
+  expect((await fetchNotificationPortfolioSummary(target)).dailyPnl).toBeNull();
+});
 it.each([null, { ...snapshot, base_currency: 'USD' }, { ...snapshot, valuation_status: 'partial' }, { ...snapshot, calculation_version: 1 }])('rejects missing, inaccessible or incompatible snapshot %j', async data => {
   maybeSingle.mockReset().mockResolvedValueOnce({ data });
   await expect(fetchNotificationPortfolioSummary(target)).rejects.toThrow(/erişilemiyor/);
