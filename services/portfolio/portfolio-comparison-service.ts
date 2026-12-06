@@ -33,29 +33,33 @@ function quote(rows: Market[], date: string): number | null {
   const age = (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${row.date}T00:00:00Z`)) / 86400000;
   return age >= 1 && age <= 7 ? row.value : null;
 }
+// End of the Istanbul calendar day, inclusive (Turkey currently uses UTC+03:00).
+// Values captured after midnight can include changes from the next day, so
+// calendar-based Modified Dietz returns remain approximate.
+function dayEnd(date: string): number {
+  return Date.parse(`${date}T21:00:00Z`) - 1;
+}
 export function buildComparison(inputs: Inputs, currency: CurrencyCode): ComparisonPoint[] {
   // A return cannot bridge a missing valuation. Start from the latest
   // continuous interval and use the same new baseline for every series.
-  const all = inputs.snapshots;
+  const all = [...inputs.snapshots].sort((a, b) => a.date.localeCompare(b.date));
   let start = 0;
   const flowsByInterval: { at: number; amount: number }[][] = all.map(() => []);
-  const hasMissingTime = all.some(s => !s.at || !Number.isFinite(Date.parse(s.at)));
   for (const flow of inputs.flows) {
     const at = Date.parse(flow.at);
     let low = 0; let high = all.length;
     while (low < high) {
       const mid = Math.floor((low + high) / 2);
-      if (Date.parse(all[mid].at ?? '') < at) low = mid + 1; else high = mid;
+      if (dayEnd(all[mid].date) < at) low = mid + 1; else high = mid;
     }
-    if (hasMissingTime) low = all.findIndex(s => !!s.at && Date.parse(s.at) >= at);
     if (low > 0 && low < all.length) flowsByInterval[low].push({ at, amount: (converted(flow.amount, flow.currency, currency, flow.fx) ?? NaN) * (flow.type === 'BUY' ? 1 : -1) });
   }
-  const usable = (s: Snapshot) => !!s.at && Number.isFinite(Date.parse(s.at)) && !s.partial && converted(s.value, s.currency, currency, s.fx) !== null;
+  const usable = (s: Snapshot) => Number.isFinite(dayEnd(s.date)) && !s.partial && converted(s.value, s.currency, currency, s.fx) !== null;
   for (let i = 0; i < all.length; i++) {
     if (!usable(all[i])) { start = i + 1; continue; }
     if (i > start) {
       const prev = all[i - 1];
-      const from = Date.parse(prev.at ?? ''); const to = Date.parse(all[i].at ?? '');
+      const from = dayEnd(prev.date); const to = dayEnd(all[i].date);
       const flows = flowsByInterval[i];
       const step = approximatePeriodReturn(converted(prev.value, prev.currency, currency, prev.fx), converted(all[i].value, all[i].currency, currency, all[i].fx), from, to, flows);
       if (!usable(prev) || to - from > 48 * 3600000 || step === null || step < -100) start = i;
@@ -84,11 +88,11 @@ export function buildComparison(inputs: Inputs, currency: CurrencyCode): Compari
   });
   const initial = snapshots[0];
   const initialValue = initial ? converted(initial.value, initial.currency, currency, initial.fx) : null;
-  let factor: number | null = initialValue !== null && initialValue > 0 && initial?.at && !initial.partial ? 1 : null;
+  let factor: number | null = initialValue !== null && initialValue > 0 && Number.isFinite(dayEnd(initial.date)) && !initial.partial ? 1 : null;
   return snapshots.map((s, index) => {
     if (index > 0) {
       const prev = snapshots[index - 1];
-      const from = prev.at ? Date.parse(prev.at) : NaN; const to = s.at ? Date.parse(s.at) : NaN;
+      const from = dayEnd(prev.date); const to = dayEnd(s.date);
       const flows = flowsByInterval[start + index];
       const step = s.partial || prev.partial || to - from > 48 * 3600000 ? null : approximatePeriodReturn(converted(prev.value, prev.currency, currency, prev.fx), converted(s.value, s.currency, currency, s.fx), from, to, flows);
       factor = factor !== null && step !== null && step >= -100 ? factor * (1 + step / 100) : null;

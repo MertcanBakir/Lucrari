@@ -5,7 +5,7 @@ export interface InvestmentFlow {
 }
 
 /**
- * Modified Dietz return over two actual valuation times. A missing valuation or
+ * Modified Dietz return over two supplied valuation boundaries. A missing valuation or
  * unusable capital base is not a zero return. Percentages are returned in units
  * of 100 (10 means 10%).
  */
