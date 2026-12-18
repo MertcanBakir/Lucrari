@@ -233,9 +233,9 @@ describe('System and Data Health Comprehensive Test Suite', () => {
       ]);
 
       assert.strictEqual(rpcCount, 1);
-      assert.strictEqual(r1.items.length, 8);
-      assert.strictEqual(r2.items.length, 8);
-      assert.strictEqual(r3.items.length, 8);
+      assert.strictEqual(r1.items.length, EXPECTED_JOBS_CATALOG.length);
+      assert.strictEqual(r2.items.length, EXPECTED_JOBS_CATALOG.length);
+      assert.strictEqual(r3.items.length, EXPECTED_JOBS_CATALOG.length);
     });
 
     it('4. Force refresh does not bypass an active in-flight request', async () => {
@@ -288,7 +288,7 @@ describe('System and Data Health Comprehensive Test Suite', () => {
 
       const report2 = await fetchSystemHealth();
       assert.strictEqual(rpcCount, 1);
-      assert.strictEqual(report2.items.length, 8);
+      assert.strictEqual(report2.items.length, EXPECTED_JOBS_CATALOG.length);
     });
 
     it('6. Post-TTL calls trigger a fresh RPC call', async () => {
@@ -488,7 +488,7 @@ describe('System and Data Health Comprehensive Test Suite', () => {
       });
 
       const report = await fetchSystemHealth();
-      assert.strictEqual(report.items.length, 8);
+      assert.strictEqual(report.items.length, EXPECTED_JOBS_CATALOG.length);
       assert.strictEqual(attempt, 2);
     });
   });
@@ -608,7 +608,7 @@ describe('System and Data Health Comprehensive Test Suite', () => {
 
       const result = normalizeSystemHealthResponse(partialData);
       assert.strictEqual(result.isIncomplete, true);
-      assert.strictEqual(result.items.length, 8);
+      assert.strictEqual(result.items.length, EXPECTED_JOBS_CATALOG.length);
 
       const missingJob = result.items.find((j) => j.jobCode === 'TEFAS_PRICES');
       assert.ok(missingJob);
@@ -634,7 +634,7 @@ describe('System and Data Health Comprehensive Test Suite', () => {
       ];
 
       const result = normalizeSystemHealthResponse(dataWithUnknown);
-      assert.strictEqual(result.items.length, 8);
+      assert.strictEqual(result.items.length, EXPECTED_JOBS_CATALOG.length);
       assert.ok(!result.items.some((j) => j.jobCode === 'UNAUTHORIZED_CUSTOM_JOB'));
     });
 
@@ -805,10 +805,11 @@ describe('System and Data Health Comprehensive Test Suite', () => {
       }));
 
       const sections = groupJobsIntoSections(items);
-      assert.strictEqual(sections.length, 3);
+      assert.strictEqual(sections.length, 4);
       assert.strictEqual(sections[0].key, 'prices');
       assert.strictEqual(sections[1].key, 'calendar');
       assert.strictEqual(sections[2].key, 'portfolio');
+      assert.strictEqual(sections[3].key, 'other');
     });
 
     it('27. Duration and date formatters handle edge cases gracefully', () => {

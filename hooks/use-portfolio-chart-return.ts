@@ -3,12 +3,12 @@ import { ensureDefaultPortfolio } from '@/services/portfolio/portfolio-service';
 import { fetchPortfolioChartReturn, type PortfolioChartReturn } from '@/services/portfolio/portfolio-chart-service';
 import type { CurrencyCode, ExtendedMarketType } from '@/types/database';
 
-export function usePortfolioChartReturn(userId: string | null, market: ExtendedMarketType, currency: CurrencyCode, revision: unknown) {
+export function usePortfolioChartReturn(userId: string | null, market: ExtendedMarketType, currency: CurrencyCode, revision: boolean) {
   const [state, setState] = useState<{ key: string; data: PortfolioChartReturn | null; loading: boolean; error: boolean }>({ key: '', data: null, loading: true, error: false });
   const key = JSON.stringify([userId, market, currency]);
   useEffect(() => {
     let active = true;
-    if (!userId) return;
+    if (!userId || revision) return;
     setState({ key, data: null, loading: true, error: false });
     void (async () => {
       try {
@@ -21,5 +21,5 @@ export function usePortfolioChartReturn(userId: string | null, market: ExtendedM
     })();
     return () => { active = false; };
   }, [userId, market, currency, key, revision]);
-  return { data: state.key === key ? state.data : null, loading: Boolean(userId) && (state.key !== key || state.loading), error: state.key === key && state.error };
+  return { data: state.key === key ? state.data : null, loading: Boolean(userId) && (revision || state.key !== key || state.loading), error: state.key === key && state.error };
 }

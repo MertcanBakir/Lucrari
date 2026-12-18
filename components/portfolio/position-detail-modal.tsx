@@ -75,20 +75,15 @@ export function PositionDetailModal({
   // Realized PnL in selected display currency
   const realizedPnl = metrics.realizedPnlInCurrency;
 
-  // Daily PnL
-  const dailyPct = position.change_percent != null ? Number(position.change_percent) : null;
-  const dailyAmtNative =
-    hasPrice && latestPrice !== null && dailyPct !== null
-      ? Number(position.change_amount ?? (latestPrice * (dailyPct / 100)))
-      : null;
-  const dailyPnlNative = dailyAmtNative !== null ? metrics.quantity * dailyAmtNative : null;
+  const dailyPct = metrics.dailyChangePercent;
   const dailyPnlInCurrency = convertPositionMonetaryValue(
-    dailyPnlNative,
-    position.currency,
-    currencyMode,
-    usdTryRate
+    metrics.dailyPnlNative, position.currency, currencyMode, usdTryRate
   );
-  const isDailyPos = dailyPct !== null ? dailyPct >= 0 : true;
+  const dailySignValue = dailyPnlInCurrency ?? dailyPct;
+  const isDailyPos = dailySignValue === null || dailySignValue >= 0;
+  const dailyPercentText = dailyPct === null ? null : `${dailyPct >= 0 ? '+' : ''}${formatPercentage(dailyPct)}`;
+  const dailyAmountText = dailyPnlInCurrency === null ? null : `${dailyPnlInCurrency >= 0 ? '+' : ''}${formatCurrency(dailyPnlInCurrency, currencyMode)}`;
+  const dailyDisplay = dailyPercentText && dailyAmountText ? `${dailyPercentText} (${dailyAmountText})` : dailyPercentText ?? dailyAmountText ?? '—';
 
   return (
     <Modal visible={visible} transparent animationType={reducedMotion ? 'none' : 'fade'} onRequestClose={onClose}>
@@ -205,11 +200,7 @@ export function PositionDetailModal({
                       { color: isDailyPos ? theme.positive : theme.negative },
                     ]}
                   >
-                    {dailyPct !== null ? (
-                      `${isDailyPos ? '+' : ''}${formatPercentage(dailyPct)}${dailyPnlInCurrency !== null ? ` (${isDailyPos ? '+' : ''}${formatCurrency(dailyPnlInCurrency, currencyMode)})` : ''}`
-                    ) : (
-                      '—'
-                    )}
+                    {dailyDisplay}
                   </Text>
                 </View>
                 <View style={styles.detailGridCol}>

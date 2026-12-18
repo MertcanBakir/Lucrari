@@ -138,7 +138,7 @@ function PositionCardComponent({
         ) : (
           <View style={[styles.noPriceBadge, { backgroundColor: theme.surfaceHighlight }]}>
             <Text style={[styles.noPriceBadgeText, { color: theme.textMuted }]}>
-              Fiyat Alınamadı
+              {!metrics.hasMarketPrice ? 'Fiyat Alınamadı' : pnlMode === 'DAILY' ? 'Günlük veri alınamadı' : 'Kâr / zarar hesaplanamadı'}
             </Text>
           </View>
         )}

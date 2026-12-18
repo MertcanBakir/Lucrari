@@ -2,7 +2,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { getSupabaseClient, resetSupabaseClient } from '@/services/supabase/client';
-import { ensureAnonymousSession, resetAuthLock } from '@/services/auth/auth-service';
+import { ensureAnonymousSession, resetAccountSession, resetAuthLock } from '@/services/auth/auth-service';
 import { getSupabaseConfig } from '@/services/supabase/config';
 
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() }));
@@ -67,9 +67,20 @@ it('persists the registered account after switching away from a guest', async ()
 
 it('does not restore the previous identity after a successful sign-out and restart', async () => {
   await ensureAnonymousSession();
-  const { error } = await getSupabaseClient().auth.signOut();
-  expect(error).toBeNull();
+  const reset = await resetAccountSession();
+  expect(reset).toMatchObject({ isNewUser: true, user: { id: anonymousId(2) } });
   restart();
   const reopened = await ensureAnonymousSession();
-  expect(reopened).toMatchObject({ isNewUser: true, user: { id: anonymousId(2) } });
+  expect(reopened).toMatchObject({ isNewUser: false, user: { id: anonymousId(2) } });
+});
+
+it('preserves an existing account during a temporary secure storage read failure', async () => {
+  await ensureAnonymousSession();
+  restart();
+  jest.mocked(SecureStore.getItemAsync).mockImplementation(async () => { throw new Error('locked'); });
+  const result = await ensureAnonymousSession();
+  expect(result.error).toBeTruthy();
+  expect(anonymousCount).toBe(1);
+  jest.mocked(SecureStore.getItemAsync).mockImplementation(async key => disk.get(key) ?? null);
+  expect((await ensureAnonymousSession()).user?.id).toBe(anonymousId(1));
 });

@@ -14,11 +14,11 @@ beforeEach(() => { jest.resetAllMocks(); jest.mocked(ensureDefaultPortfolio).moc
 
 it('loads a summary, clears it for a signed-out user, and reports errors', async () => {
   jest.mocked(fetchPortfolioChartReturn).mockResolvedValueOnce(summary).mockRejectedValueOnce(new Error('offline'));
-  const hook = renderHook(({ user, revision }: { user: string | null; revision: number }) => usePortfolioChartReturn(user, 'ALL', 'TRY', revision), { initialProps: { user: 'a', revision: 0 } });
+  const hook = renderHook(({ user, revision }: { user: string | null; revision: boolean }) => usePortfolioChartReturn(user, 'ALL', 'TRY', revision), { initialProps: { user: 'a', revision: false } });
   await waitFor(() => expect(hook.result.current.data).toEqual(summary));
-  hook.rerender({ user: null, revision: 0 });
+  hook.rerender({ user: null, revision: false });
   expect(hook.result.current).toEqual({ data: null, loading: false, error: false });
-  hook.rerender({ user: 'b', revision: 1 });
+  hook.rerender({ user: 'b', revision: false });
   await waitFor(() => expect(hook.result.current.error).toBe(true));
 });
 
@@ -43,4 +43,16 @@ it('reports comparison loading failures after a retry', async () => {
   expect(hook.result.current.loading).toBe(true);
   hook.rerender({ revision: false });
   await waitFor(() => expect(hook.result.current.error).toBe(false));
+});
+
+ it('waits for the chart snapshot before requesting a summary and fetches once', async () => {
+  jest.mocked(fetchPortfolioChartReturn).mockResolvedValue(summary);
+  const hook = renderHook(({ loading }: { loading: boolean }) => usePortfolioChartReturn('a', 'ALL', 'TRY', loading), { initialProps: { loading: true } });
+  expect(fetchPortfolioChartReturn).not.toHaveBeenCalled();
+  hook.rerender({ loading: false });
+  await waitFor(() => expect(hook.result.current.data).toEqual(summary));
+  expect(fetchPortfolioChartReturn).toHaveBeenCalledTimes(1);
+  hook.rerender({ loading: true });
+  hook.rerender({ loading: false });
+  await waitFor(() => expect(fetchPortfolioChartReturn).toHaveBeenCalledTimes(2));
 });

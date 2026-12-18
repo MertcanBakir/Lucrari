@@ -7,7 +7,7 @@ import { RemoteLogQueue } from '@/services/diagnostics/remote-logs';
 import { getSupabaseClient } from '@/services/supabase/client';
 import { logger } from '@/utils/logger';
 
-const diagnosticsEnabled = () => process.env.EXPO_PUBLIC_DIAGNOSTICS_ENABLED === 'true';
+import { isRemoteDiagnosticsEnabled } from '@/services/diagnostics/config';
 const queue = new RemoteLogQueue(AsyncStorage, async (items, userId) => {
   const client = getSupabaseClient();
   const session = await client.auth.getSession();
@@ -26,7 +26,7 @@ const queue = new RemoteLogQueue(AsyncStorage, async (items, userId) => {
 export function useRemoteDiagnostics() {
   const { userId, isAuthReady } = useAuth();
   useEffect(() => {
-    if (!diagnosticsEnabled()) return;
+    if (!isRemoteDiagnosticsEnabled()) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let foreground = AppState.currentState === 'active';

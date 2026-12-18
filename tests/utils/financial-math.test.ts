@@ -174,6 +174,38 @@ describe('Optional cash and open-position valuation', () => {
     latest_price: 200, market_value: 2000, unrealized_pnl: 500, change_percent: 5, change_amount: 10,
     price_at: null, provider_code: null, price_is_stale: false, price_stale_reason: null,
   };
+  it('computes daily returns against the prior price for amount and percentage inputs', () => {
+    const make = (latest: number, amount: number | null, percent: number) => ({ ...position, quantity: 1, latest_price: latest, change_amount: amount, change_percent: percent });
+    expect(calculatePortfolioStats([make(110, 10, 10)], null, null).dailyPnlPct).toBeCloseTo(10);
+    expect(calculatePortfolioStats([make(90, -10, -10)], null, null).dailyPnlPct).toBeCloseTo(-10);
+    expect(calculatePortfolioStats([make(110, null, 10)], null, null).dailyPnlPct).toBeCloseTo(10);
+    expect(computePositionMetrics(make(110, null, 10), 'DAILY', 'TRY', null).dailyPnlNative).toBeCloseTo(10);
+    expect(calculatePortfolioStats([make(110, 110, 10)], null, null).dailyPnlPct).toBeNull();
+  });
+  it('keeps daily values consistent for missing, zero and amount-only inputs', () => {
+    const sample = { ...position, quantity: 1, latest_price: 110 };
+    const amountOnly = { ...sample, change_amount: 10, change_percent: null };
+    const metric = computePositionMetrics(amountOnly, 'DAILY', 'TRY', null);
+    expect(metric.dailyChangePercent).toBeCloseTo(10);
+    expect(metric.dailyPnlNative).toBe(10);
+    expect(calculatePortfolioStats([amountOnly], null, null).dailyPnlPct).toBeCloseTo(10);
+    const missing = { ...sample, change_amount: null, change_percent: null };
+    expect(computePositionMetrics(missing, 'DAILY', 'TRY', null).dailyPnlNative).toBeNull();
+    expect(calculatePortfolioStats([sample, missing], null, null)).toMatchObject({ dailyPnlTry: null, dailyPnlPct: null });
+    const zero = { ...sample, change_amount: 0, change_percent: null };
+    expect(calculatePortfolioStats([zero], null, null)).toMatchObject({ dailyPnlTry: 0, dailyPnlPct: 0 });
+    const impossible = { ...sample, change_amount: null, change_percent: -100 };
+    expect(computePositionMetrics(impossible, 'DAILY', 'TRY', null).dailyPnlNative).toBeNull();
+    expect(calculatePortfolioStats([impossible], null, null).dailyPnlPct).toBeNull();
+    expect(calculatePortfolioStats([{ ...sample, latest_price: null }], null, null).dailyPnlTry).toBeNull();
+    expect(calculatePortfolioStats([{ ...sample, currency: 'USD' }], null, null).dailyPnlTry).toBeNull();
+  });
+  it('distributes rounding points so displayed allocations total 100', () => {
+    const stats = calculatePortfolioStats([], null, null);
+    const items = calculateAllocationItems({ ...stats, categoryValues: { BIST: 1, CRYPTO: 1, TEFAS: 4, NASDAQ: 0, FX: 0, CASH: 0 } });
+    expect(items.map(item => item.pct)).toEqual([17, 17, 66]);
+    expect(items.reduce((sum, item) => sum + item.pct, 0)).toBe(100);
+  });
   const fx: FxRateInfo = { rate: 30, rateAt: null, isStale: false, staleReason: null, isAvailable: true, source: 'database' };
   it('warns about stale FX for TRY-only holdings while retaining the valuation', () => {
     const stats = calculatePortfolioStats([position], null, { ...fx, isStale: true });

@@ -13,7 +13,7 @@ import { BENCHMARKS, type Benchmark } from '@/services/portfolio/portfolio-compa
 import { PortfolioLineChart } from '@/components/portfolio-chart/portfolio-line-chart';
 import { usePortfolioChart } from '@/hooks/use-portfolio-chart';
 import { usePortfolioChartReturn } from '@/hooks/use-portfolio-chart-return';
-import { formatCurrency, formatPercentage, formatDateTime } from '@/utils/financial-formatters';
+import { formatPercentage, formatDateTime } from '@/utils/financial-formatters';
 import { CHART_RANGES, type ChartMetric, type ChartRange } from '@/types/portfolio-chart';
 import type { CurrencyCode, ExtendedMarketType } from '@/types/database';
 
@@ -64,7 +64,7 @@ function PortfolioChartSession() {
       <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <Text style={[styles.returnTitle, { color: theme.text }]}>Toplam Kâr / Zarar Oranı</Text>
         <Text style={[styles.returnValue, { color: returnPercent == null ? theme.text : returnPercent < 0 ? theme.negative : theme.positive }]}>{summary.loading || isLoading ? '…' : formatPercentage(returnPercent)}</Text>
-        <Text style={[styles.note, { color: theme.textSecondary }]}>{summary.error ? 'Oran yüklenemedi. Yenilemek için ekranı aşağı çekin.' : summary.data ? `Toplam kâr/zarar (${formatCurrency(summary.data.pnl, currency)}) / toplam alış tutarı (${formatCurrency(summary.data.invested, currency)}). Son kayıt: ${formatDateTime(summary.data.capturedAt)}.` : 'Bu oran için yeterli kayıt bulunmuyor.'}</Text>
+        <Text style={[styles.note, { color: theme.textSecondary }]}>{summary.error ? 'Oran yüklenemedi. Yenilemek için ekranı aşağı çekin.' : summary.data ? 'Toplam kâr/zararın toplam alış tutarına oranıdır.' : 'Bu oran için yeterli kayıt bulunmuyor.'}</Text>
         <Text style={[styles.note, { color: theme.textMuted }]}>Tüm geçmişteki alışlar işlem kuruyla hesaplanır; satış gelirleriyle yeniden yapılan alışlar da dahildir. Nakit dahil değildir. Dönem getirisi değildir.</Text>
         {!summary.loading && summary.data && returnPercent === null && <Text style={[styles.note, { color: theme.textSecondary }]}>Eksik kur veya kâr/zarar verisi ya da sıfır alış tutarı nedeniyle oran hesaplanamıyor.</Text>}
         {summary.data?.isPartial && <Text style={[styles.note, { color: theme.warning }]}>Son kayıtta güncel olmayan fiyat veya kur kullanılmış olabilir.</Text>}

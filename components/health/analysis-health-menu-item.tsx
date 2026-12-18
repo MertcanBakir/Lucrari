@@ -21,16 +21,19 @@ export function AnalysisHealthMenuItem() {
     pending: { label: 'Sunucu açılıyor', color: theme.warning, background: theme.warningBg, border: theme.warningBorder },
     stopping: { label: 'Sunucu kapanıyor', color: theme.warning, background: theme.warningBg, border: theme.warningBorder },
     checking: { label: 'Kontrol ediliyor', color: theme.textSecondary, background: theme.surfaceHighlight, border: theme.border },
-    online: { label, color: resourceStatus ? resourceColor[resourceStatus] : theme.positive, background: theme.surfaceHighlight, border: theme.border },
+    online: { label, color: resourceStatus ? resourceColor[resourceStatus] : theme.positive, background: !resourceStatus || resourceStatus === 'ok' ? theme.positiveBg : theme.surfaceHighlight, border: !resourceStatus || resourceStatus === 'ok' ? theme.positiveBorder : theme.border },
     forbidden: { label: 'Yetki gerekli', color: theme.warning, background: theme.warningBg, border: theme.warningBorder },
     unauthorized: { label: 'Oturum gerekli', color: theme.warning, background: theme.warningBg, border: theme.warningBorder },
     error: { label: 'Durum alınamadı', color: theme.warning, background: theme.warningBg, border: theme.warningBorder },
     unreachable: { label: 'Erişilemiyor', color: theme.warning, background: theme.warningBg, border: theme.warningBorder },
   }[status];
+  const iconBackground = status === 'online' && (!resourceStatus || resourceStatus === 'ok')
+    ? theme.positiveBg
+    : visuals.background;
 
   return (
     <TouchableOpacity onPress={() => router.push('/agent-health')} accessibilityRole="button" style={styles.row} accessible accessibilityLabel={`Agent servisi, ${visuals.label}`} accessibilityLiveRegion="polite">
-      <View style={[styles.icon, { backgroundColor: visuals.background }]}>
+      <View style={[styles.icon, { backgroundColor: iconBackground }]}>
         <IconSymbol name="brain.head.profile" size={18} color={visuals.color} />
       </View>
       <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>Agent servisi</Text>

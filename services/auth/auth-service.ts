@@ -13,7 +13,7 @@ import * as Network from 'expo-network';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import type { Session, User, AuthChangeEvent } from '@supabase/supabase-js';
-import { getSupabaseClient } from '@/services/supabase/client';
+import { getSupabaseClient, hasAuthStorageReadFailed } from '@/services/supabase/client';
 import { withAccountTransition } from './account-transition';
 import { createScopedLogger } from '@/utils/logger';
 
@@ -29,16 +29,18 @@ export interface AuthBootstrapResult {
 // In-flight promise lock to deduplicate concurrent bootstrap requests
 let inFlightAuthPromise: Promise<AuthBootstrapResult> | null = null;
 const AUTH_REQUEST_TIMEOUT_MS = 5000;
-const LAST_USER_KEY = 'lucrari:last-auth-user:v1';
+const LAST_USER_KEY = Platform.OS === 'web' ? 'lucrari:last-auth-user:v1' : 'lucrari.last-auth-user.v1';
 async function lastUserId(): Promise<string | null> {
-  try { return Platform.OS === 'web' ? localStorage.getItem(LAST_USER_KEY) : SecureStore.getItemAsync(LAST_USER_KEY); } catch { return null; }
+  return Platform.OS === 'web' ? localStorage.getItem(LAST_USER_KEY) : SecureStore.getItemAsync(LAST_USER_KEY);
 }
 export async function rememberUser(id: string | null): Promise<void> {
   try {
     if (Platform.OS === 'web') { if (id) localStorage.setItem(LAST_USER_KEY, id); else localStorage.removeItem(LAST_USER_KEY); }
     else if (id) await SecureStore.setItemAsync(LAST_USER_KEY, id);
     else await SecureStore.deleteItemAsync(LAST_USER_KEY);
-  } catch { /* Credential storage unavailable. */ }
+  } catch {
+    log.warn('auth.identity.storage.failed', { message: 'Offline identity could not be saved.' });
+  }
 }
 
 function withTimeout<T>(promise: Promise<T>, ms = AUTH_REQUEST_TIMEOUT_MS): Promise<T> {
@@ -132,7 +134,7 @@ export async function ensureAnonymousSession(options?: { forceNew?: boolean }): 
         ? { isConnected: typeof navigator === 'undefined' ? true : navigator.onLine }
         : await withTimeout(Network.getNetworkStateAsync(), 1500).catch(() => ({ isConnected: undefined }));
       if (network.isConnected === false || ('isInternetReachable' in network && network.isInternetReachable === false)) {
-        const id = await lastUserId();
+        const id = await lastUserId().catch(() => null);
         return { session: null, user: id ? ({ id } as User) : null, isNewUser: false, error: 'İnternet bağlantısı yok' };
       }
 
@@ -140,11 +142,12 @@ export async function ensureAnonymousSession(options?: { forceNew?: boolean }): 
       if (!options?.forceNew) {
         const { data: sessionData, error: sessionError } = await withTimeout(client.auth.getSession());
         
-        if (sessionError) {
+        if (sessionError || hasAuthStorageReadFailed()) {
           log.warn('auth.session.lookup.failed', {
             message: 'Auth session lookup failed.',
             error: sanitizeAuthError(sessionError)
           });
+          return { session: null, user: null, isNewUser: false, error: 'Oturum okunamadı. Lütfen tekrar deneyin.' };
         }
 
         if (sessionData?.session?.user) {
@@ -161,6 +164,10 @@ export async function ensureAnonymousSession(options?: { forceNew?: boolean }): 
             error: null,
           };
         }
+      }
+
+      if (!options?.forceNew && await lastUserId()) {
+        return { session: null, user: null, isNewUser: false, error: 'Kayıtlı oturum bulunamadı. Lütfen tekrar deneyin.' };
       }
 
       // 2. No active session found — perform anonymous sign-in
@@ -222,7 +229,7 @@ export async function ensureAnonymousSession(options?: { forceNew?: boolean }): 
       // credential error must not silently restore a potentially invalid account.
       const connectivityFailure = unexpectedError instanceof Error &&
         /zaman aşımına|timeout|timed out|fetch failed|network|internet bağlantısı/i.test(unexpectedError.message);
-      const id = connectivityFailure && !options?.forceNew ? await lastUserId() : null;
+      const id = connectivityFailure && !options?.forceNew ? await lastUserId().catch(() => null) : null;
 
       return {
         session: null,

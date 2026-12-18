@@ -64,14 +64,15 @@ it('shows an empty health report and prevents duplicate refreshes while retrying
   const useHealth = jest.mocked(useSystemHealth).mockReturnValue(state);
   const view = render(<SystemHealthScreen />);
   fireEvent.press(screen.getByLabelText('Geri Dön'));
-  fireEvent.press(screen.getByLabelText('Durumu Yenile'));
+  expect(screen.queryByLabelText('Durumu Yenile')).toBeNull();
+  fireEvent.press(screen.getByLabelText('Tekrar Dene'));
   await waitFor(() => expect(refetch).toHaveBeenCalledWith(true));
   expect(mockBack).toHaveBeenCalledTimes(1);
 
   useHealth.mockReturnValue({ ...state, isRefreshing: true });
   view.rerender(<SystemHealthScreen />);
   expect(screen.getByLabelText('Tekrar Dene')).toBeDisabled();
-  expect(screen.getByLabelText('Durumu Yenile')).toBeDisabled();
+  expect(screen.queryByLabelText('Durumu Yenile')).toBeNull();
   useHealth.mockReturnValue({ ...state, error: null });
   view.rerender(<SystemHealthScreen />);
   expect(screen.getByText(/Listelenecek servis durumu bulunamadı/)).toBeOnTheScreen();

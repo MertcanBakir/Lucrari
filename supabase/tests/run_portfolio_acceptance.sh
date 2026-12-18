@@ -13,7 +13,7 @@ run() {
 run 'TypeScript' npm run typecheck
 run 'Lint' npm run lint
 run 'Portfolio Jest tests' npm test -- --testPathPattern='portfolio|financial-math'
-for test_file in supabase/tests/transaction_exchange_rate_test.sql supabase/tests/transaction_exchange_rate_acceptance_test.sql supabase/tests/portfolio_simple_model_test.sql supabase/tests/portfolio_chart_test.sql; do
+for test_file in supabase/tests/transaction_exchange_rate_test.sql supabase/tests/transaction_exchange_rate_acceptance_test.sql supabase/tests/portfolio_simple_model_test.sql supabase/tests/portfolio_chart_test.sql supabase/tests/daily_portfolio_snapshot_test.sql; do
   run "$test_file" psql 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -X -v ON_ERROR_STOP=1 -f "$test_file"
 done
 printf '\nThese checks do not cover every acceptance scenario; review all results before a live migration.\n'

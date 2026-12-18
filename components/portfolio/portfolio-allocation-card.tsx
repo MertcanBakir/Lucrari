@@ -69,7 +69,7 @@ export function PortfolioAllocationCard({
                 style={[
                   styles.allocationSegment,
                   {
-                    flex: Math.max(item.pct, 4),
+                    flex: item.valueTry,
                     backgroundColor: item.dotColor,
                     opacity: selectedAllocKey === null || isSelected ? 1 : 0.35,
                     transform: [{ scaleY: isSelected ? 1.3 : 1 }],
@@ -119,7 +119,7 @@ export function PortfolioAllocationCard({
                   },
                 ]}
               >
-                %{item.pct}
+                {item.pct === 0 ? '<%1' : `%${item.pct}`}
               </Text>
             </TouchableOpacity>
           );
@@ -141,7 +141,7 @@ export function PortfolioAllocationCard({
                 {activeAllocItem.fullName}
               </Text>
               <Text style={[styles.allocInspectionSubtitle, { color: theme.textSecondary }]}>
-                Portföy Payı: %{activeAllocItem.pct}
+                Portföy Payı: {activeAllocItem.pct === 0 ? '<%1' : `%${activeAllocItem.pct}`}
               </Text>
             </View>
           </View>

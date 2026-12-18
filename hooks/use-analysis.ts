@@ -1,15 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useIsFocused } from '@react-navigation/native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { useNetworkStatus } from '@/context/network-context';
 import { useAuth } from '@/context/auth-context';
 import { useAnalysisAvailability } from '@/hooks/use-analysis-availability';
 import { useAnalysisConnections } from '@/hooks/use-analysis-connections';
+import { useAnalysisProviders } from '@/hooks/use-analysis-providers';
 import {
   fetchAnalysisHistory,
-  fetchAnalysisProviders,
   fetchAnalysisReport,
   fetchAnalysisStatus,
   isAnalysisApiError,
@@ -33,11 +33,9 @@ import type {
 } from '@/types/analysis';
 import {
   findActiveAnalysisToTrack,
-  getAnalysisModelCatalogError,
   isAnalysisActive,
   isAnalysisSuccessful,
   isAnalysisTerminal,
-  resolveDefaultModels,
 } from '@/utils/analysis';
 import { createScopedLogger } from '@/utils/logger';
 import { generateUUID } from '@/utils/uuid';
@@ -113,11 +111,6 @@ export function useAnalysis(): UseAnalysisResult {
   );
   const refreshConnections = connections.refresh;
 
-  const [providers, setProviders] = useState<AnalysisProvidersResult | null>(null);
-  const [providersUserId, setProvidersUserId] = useState<string | null>(null);
-  const [isProvidersLoading, setIsProvidersLoading] = useState(false);
-  const [providersError, setProvidersError] = useState<string | null>(null);
-  const [isAccessDenied, setIsAccessDenied] = useState(false);
 
   const [history, setHistory] = useState<AnalysisRecord[]>([]);
   const [cachedReports, setCachedReports] = useState<AnalysisReportCacheSnapshot>({ items: [], lastSyncedAt: null });
@@ -142,7 +135,6 @@ export function useAnalysis(): UseAnalysisResult {
 
   const activeUserRef = useRef<string | null>(userId);
   const historyRequestTokenRef = useRef(0);
-  const providersRequestTokenRef = useRef(0);
   const selectedRequestTokenRef = useRef(0);
   const trackedRequestTokenRef = useRef(0);
   const trackedAnalysisIdRef = useRef<string | null>(null);
@@ -184,11 +176,10 @@ export function useAnalysis(): UseAnalysisResult {
     return () => subscription.remove();
   }, []);
 
-  const scopedProviders = providersUserId === userId ? providers : null;
-  const modelSelection = useMemo(
-    () => (scopedProviders ? resolveDefaultModels(scopedProviders) : null),
-    [scopedProviders]
-  );
+  const { providersUserId, setProviders, setProvidersUserId, isProvidersLoading,
+    setIsProvidersLoading, providersError, setProvidersError, isAccessDenied,
+    setIsAccessDenied, providersRequestTokenRef, scopedProviders, modelSelection,
+    loadProviders, refreshProviders } = useAnalysisProviders({ userId, activeUserRef, isApiReady, startRead, finishRead });
 
   const persistActiveAnalysis = useCallback(async (id: string | null) => {
     const scopedUserId = activeUserRef.current;
@@ -201,41 +192,6 @@ export function useAnalysis(): UseAnalysisResult {
       // Persistence failure must not block the analysis flow.
     }
   }, []);
-
-  const loadProviders = useCallback(async (forceRefresh = false) => {
-    const requestUserId = activeUserRef.current;
-    if (!requestUserId || !isApiReady) return;
-    const requestToken = ++providersRequestTokenRef.current;
-    const controller = startRead();
-    setIsProvidersLoading(true);
-    setProvidersError(null);
-    try {
-      const result = await fetchAnalysisProviders({
-        userId: requestUserId,
-        forceRefresh,
-        signal: controller.signal,
-      });
-      if (activeUserRef.current !== requestUserId || requestToken !== providersRequestTokenRef.current) return;
-      setProviders(result);
-      setIsAccessDenied(false);
-      setProvidersUserId(requestUserId);
-      setProvidersError(getAnalysisModelCatalogError(result));
-    } catch (error) {
-      if (activeUserRef.current !== requestUserId || requestToken !== providersRequestTokenRef.current) return;
-      setProviders(null);
-      setProvidersUserId(null);
-      setProvidersError(safeMessage(error));
-      setIsAccessDenied(isAnalysisApiError(error) && error.status === 403);
-    } finally {
-      finishRead(controller);
-      if (activeUserRef.current === requestUserId && requestToken === providersRequestTokenRef.current) setIsProvidersLoading(false);
-    }
-  }, [finishRead, isApiReady, startRead]);
-
-  const refreshProviders = useCallback(
-    async () => loadProviders(true),
-    [loadProviders]
-  );
 
   const applyHistoryPage = useCallback((page: AnalysisHistoryResult, append: boolean) => {
     setHistory((previous) => {
@@ -317,7 +273,7 @@ export function useAnalysis(): UseAnalysisResult {
         }
       }
     },
-    [applyHistoryPage, finishRead, isApiReady, startRead]
+    [applyHistoryPage, finishRead, isApiReady, setIsAccessDenied, startRead]
   );
 
   const trackAnalysis = useCallback(
@@ -616,7 +572,7 @@ export function useAnalysis(): UseAnalysisResult {
         }
       }
     },
-    [isApiReady, loadHistory, refreshConnections, refreshProviders, trackAnalysis]
+    [isApiReady, loadHistory, refreshConnections, refreshProviders, setProviders, setProvidersUserId, trackAnalysis]
   );
 
   const startNewAnalysis = useCallback(
@@ -760,7 +716,7 @@ export function useAnalysis(): UseAnalysisResult {
       for (const controller of inFlightReads) controller.abort();
       inFlightReads.clear();
     };
-  }, [isAuthReady, isApiReady, loadHistory, loadProviders, userId]);
+  }, [isAuthReady, isApiReady, loadHistory, loadProviders, providersRequestTokenRef, setIsAccessDenied, setIsProvidersLoading, setProviders, setProvidersError, setProvidersUserId, userId]);
 
   useEffect(() => {
     if (!userId || trackedAnalysisIdRef.current) return;
