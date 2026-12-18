@@ -58,8 +58,8 @@ it('persists native auth in secure storage and tolerates storage failures', asyn
   expect(SecureStore.setItemAsync).toHaveBeenCalledWith('auth', 'session');
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('auth');
   expect(await storage.getItem('auth')).toBeNull();
-  await expect(storage.setItem('auth', 'session')).resolves.toBeUndefined();
-  await expect(storage.removeItem('auth')).resolves.toBeUndefined();
+  await expect(storage.setItem('auth', 'session')).rejects.toThrow('Auth storage write failed');
+  await expect(storage.removeItem('auth')).rejects.toThrow('Auth storage delete failed');
   expect(logger.getRecentLogs().filter(entry => entry.event === 'supabase.auth.storage.failed'))
     .toEqual(expect.arrayContaining([
       expect.objectContaining({ level: 'warn', context: { operation: 'read', platform: 'ios' } }),

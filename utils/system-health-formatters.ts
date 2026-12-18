@@ -84,6 +84,9 @@ export const EXPECTED_JOBS_CATALOG: readonly ExpectedJobMetadata[] = [
     displayName: 'Portföy Günlük Değerleme Motoru',
     sortOrder: 8,
   },
+  { jobCode: 'INFLATION_BENCHMARK', category: 'other', categoryKey: 'other', categoryTitle: 'Diğer İşler', displayName: 'Enflasyon Karşılaştırma Verileri', sortOrder: 9 },
+  { jobCode: 'PUSH_WORKER', category: 'other', categoryKey: 'other', categoryTitle: 'Diğer İşler', displayName: 'Bildirim İşleyicisi', sortOrder: 10 },
+  { jobCode: 'DIAGNOSTICS_CLEANUP', category: 'other', categoryKey: 'other', categoryTitle: 'Diğer İşler', displayName: 'Eski Logları Temizleme', sortOrder: 11 },
 ] as const;
 
 const EXPECTED_JOBS_MAP = new Map<string, ExpectedJobMetadata>(

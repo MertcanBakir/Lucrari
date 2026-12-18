@@ -135,6 +135,19 @@ export function formatConvertedPnlAmount(
   return labelPrefix ? `${labelPrefix}: ${formatted}` : formatted;
 }
 
+/** Resolve a unit price change without treating absent market data as zero. */
+export function resolveDailyChange(latestPrice: number, amount: number | null, percent: number | null): { amount: number | null; percent: number | null } {
+  const price = Number.isFinite(latestPrice) && latestPrice > 0 ? latestPrice : null;
+  const suppliedAmount = amount != null && Number.isFinite(Number(amount)) ? Number(amount) : null;
+  const suppliedPercent = percent != null && Number.isFinite(Number(percent)) ? Number(percent) : null;
+  const resolvedAmount = suppliedAmount ?? (price !== null && suppliedPercent !== null && suppliedPercent > -100
+    ? price * suppliedPercent / (100 + suppliedPercent) : null);
+  const priorPrice = price !== null && resolvedAmount !== null ? price - resolvedAmount : null;
+  const resolvedPercent = suppliedPercent ?? (priorPrice !== null && priorPrice > 0 && resolvedAmount !== null
+    ? resolvedAmount / priorPrice * 100 : null);
+  return { amount: resolvedAmount, percent: resolvedPercent };
+}
+
 export interface PositionComputedMetrics {
   quantity: number;
   hasMarketPrice: boolean;
@@ -299,11 +312,10 @@ export function computePositionMetrics(
       ? (unrealizedPnlInCurrency / totalCostInCurrency) * 100
       : null;
 
-  const dailyChangePercent = Number(position.change_percent ?? 0);
-  const dailyChangeAmountNative = Number(
-    position.change_amount ?? (latestPrice * (dailyChangePercent / 100))
+  const { percent: dailyChangePercent, amount: dailyChangeAmountNative } = resolveDailyChange(
+    latestPrice, position.change_amount, position.change_percent
   );
-  const dailyPnlNative = quantity * dailyChangeAmountNative;
+  const dailyPnlNative = dailyChangeAmountNative !== null ? quantity * dailyChangeAmountNative : null;
   const dailyPnlInCurrency = convertPositionMonetaryValue(
     dailyPnlNative,
     positionCurrency,
@@ -444,6 +456,7 @@ export function calculatePortfolioStats(
   let hasMissingCostUsd = false;
   let hasTryExposure = false;
   let dailyPnlTry = 0;
+  let hasMissingDailyChange = false;
 
   let bistValueTry = 0;
   let cryptoValueTry = 0;
@@ -491,10 +504,9 @@ export function calculatePortfolioStats(
         const posValueTry = posValueNative * rateMultiplier;
         knownPositionsMarketValueTry += posValueTry;
 
-        const changePercent = Number(p.change_percent ?? 0);
-        const changeAmount = Number(p.change_amount ?? (numLatest * (changePercent / 100)));
-        const posDailyPnlTry = quantity * changeAmount * rateMultiplier;
-        dailyPnlTry += posDailyPnlTry;
+        const change = resolveDailyChange(numLatest, p.change_amount, p.change_percent);
+        if (change.amount === null && quantity !== 0) hasMissingDailyChange = true;
+        else if (change.amount !== null) dailyPnlTry += quantity * change.amount * rateMultiplier;
 
         if (p.market === 'BIST100') bistValueTry += posValueTry;
         else if (p.market === 'CRYPTO') cryptoValueTry += posValueTry;
@@ -593,8 +605,10 @@ export function calculatePortfolioStats(
     resolvedTotalCostUsd !== null && resolvedTotalCostUsd > 0 && unrealizedPnlUsd !== null
       ? (unrealizedPnlUsd / resolvedTotalCostUsd) * 100
       : null;
+  const dailyPnlAvailable = isPositionsValuationComplete && !hasMissingDailyChange;
   const dailyPnlPct =
-    knownPositionsMarketValueTry > 0 ? (dailyPnlTry / knownPositionsMarketValueTry) * 100 : null;
+    dailyPnlAvailable && knownPositionsMarketValueTry - dailyPnlTry > 0
+      ? (dailyPnlTry / (knownPositionsMarketValueTry - dailyPnlTry)) * 100 : null;
 
   return {
     positionsMarketValueTry,
@@ -611,7 +625,7 @@ export function calculatePortfolioStats(
     unrealizedPnlUsd,
     totalPnlPct,
     totalPnlPctUsd,
-    dailyPnlTry,
+    dailyPnlTry: dailyPnlAvailable ? dailyPnlTry : null,
     dailyPnlPct,
     totalRealizedPnlTry,
     totalRealizedPnlUsd,
@@ -638,16 +652,6 @@ export function calculatePortfolioStats(
 /** Portfolio valuation with moving average cost and optional manual cash. */
 export function calculateAllocationItems(stats: PortfolioStats): AllocationItem[] {
   const cashTry = stats.cashValueTry ?? (stats.cashTry ?? 0);
-
-  const totalPositiveAssets =
-    stats.categoryValues.BIST +
-    stats.categoryValues.CRYPTO +
-    stats.categoryValues.TEFAS +
-    stats.categoryValues.NASDAQ +
-    stats.categoryValues.FX +
-    cashTry;
-
-  if (totalPositiveAssets <= 0) return [];
 
   const rawList: Omit<AllocationItem, 'pct'>[] = [
     {
@@ -694,15 +698,21 @@ export function calculateAllocationItems(stats: PortfolioStats): AllocationItem[
     },
   ];
 
-  return rawList
-    .filter((item) => item.valueTry > 0)
-    .map((item) => {
-      const calculatedPct = Math.round((item.valueTry / totalPositiveAssets) * 100);
-      return {
-        ...item,
-        pct: Math.min(Math.max(calculatedPct, 1), 100),
-      };
-    });
+  const positiveItems = rawList.filter((item) => Number.isFinite(item.valueTry) && item.valueTry > 0);
+  const totalPositiveAssets = positiveItems.reduce((sum, item) => sum + item.valueTry, 0);
+  if (totalPositiveAssets <= 0) return [];
+  const items = positiveItems.map((item) => {
+    const exact = item.valueTry / totalPositiveAssets * 100;
+    return { ...item, pct: Math.floor(exact), remainder: exact - Math.floor(exact) };
+  });
+  let remaining = 100 - items.reduce((sum, item) => sum + item.pct, 0);
+  const ranked = [...items].sort((a, b) => b.remainder - a.remainder);
+  for (const item of ranked) {
+    if (remaining <= 0) break;
+    item.pct += 1;
+    remaining -= 1;
+  }
+  return items.map(({ remainder: _remainder, ...item }) => item);
 }
 
 

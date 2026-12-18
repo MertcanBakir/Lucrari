@@ -14,7 +14,7 @@ import * as SecureStore from 'expo-secure-store';
 import { getSupabaseClient } from '@/services/supabase/client';
 import { deferred } from '../fixtures/helpers/deferred';
 
-jest.mock('@/services/supabase/client', () => ({ getSupabaseClient: jest.fn() }));
+jest.mock('@/services/supabase/client', () => ({ getSupabaseClient: jest.fn(), hasAuthStorageReadFailed: jest.fn(() => false) }));
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() }));
 
 const user = { id: 'user-a', is_anonymous: true };
@@ -52,8 +52,8 @@ it('deduplicates session bootstrap calls and reuses the stored identity', async 
   expect(auth.getSession).toHaveBeenCalledTimes(2);
 });
 
-it('creates an anonymous session when the stored session is unavailable', async () => {
-  auth.getSession.mockResolvedValue({ data: { session: null }, error: { message: 'expired' } });
+it('creates an anonymous session on a clean install', async () => {
+  auth.getSession.mockResolvedValue({ data: { session: null }, error: null });
   await expect(ensureAnonymousSession()).resolves.toMatchObject({ user, session, isNewUser: true, error: null });
   expect(auth.signInAnonymously).toHaveBeenCalledTimes(1);
 });
@@ -193,4 +193,21 @@ it('releases push registration before the actual registered-account request', as
   });
   await expect(authenticateRegisteredAccount('sign-in', 'a@example.test', 'password')).resolves.toBe('signed-in');
   setAccountTransitionHandlers();
+});
+
+it('does not replace a user when the session lookup reports an error or stored identity exists', async () => {
+  auth.getSession.mockResolvedValueOnce({ data: { session: null }, error: { message: 'storage error' } });
+  expect((await ensureAnonymousSession()).error).toBeTruthy();
+  auth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce('user-a');
+  expect((await ensureAnonymousSession()).error).toBeTruthy();
+  expect(auth.signInAnonymously).not.toHaveBeenCalled();
+});
+
+it('uses a valid native key for the offline identity', async () => {
+  await ensureAnonymousSession();
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith('lucrari.last-auth-user.v1', 'user-a');
+  jest.mocked(Network.getNetworkStateAsync).mockResolvedValueOnce({ isConnected: false });
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce('user-a');
+  expect((await ensureAnonymousSession()).user?.id).toBe('user-a');
 });

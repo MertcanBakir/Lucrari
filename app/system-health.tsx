@@ -93,20 +93,7 @@ export default function SystemHealthScreen() {
           </Text>
         </View>
 
-        <TouchableOpacity
-          style={[styles.refreshBtn, { backgroundColor: theme.surfaceHighlight }]}
-          onPress={handleManualRefresh}
-          disabled={isRefreshing}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Durumu Yenile"
-        >
-          {isRefreshing ? (
-            <ActivityIndicator size="small" color={theme.tint} />
-          ) : (
-            <IconSymbol size={16} name="arrow.clockwise" color={theme.tint} />
-          )}
-        </TouchableOpacity>
+        <View style={styles.headerSpacer} />
       </View>
 
       {/* Screen Body */}
@@ -226,12 +213,8 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginTop: 1,
   },
-  refreshBtn: {
+  headerSpacer: {
     width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   listContent: {
     paddingHorizontal: 16,

@@ -111,6 +111,24 @@ it('displays losses and converts a dollar position only with an available exchan
   expect(screen.getAllByText('—').length).toBeGreaterThan(0);
 });
 
+it('uses the same daily change in the position detail, card, and portfolio summary', () => {
+  const item = { ...position, quantity: 1, latest_price: 110, change_amount: null, change_percent: 10 };
+  const props = { visible: true, currencyMode: 'TRY' as const, usdTryRate: null, onClose: jest.fn(), onTrade: jest.fn() };
+  const view = render(<PositionDetailModal {...props} position={item} />);
+  expect(screen.getByText(/%10,00.*10,00/)).toBeOnTheScreen();
+  view.rerender(<PositionDetailModal {...props} position={{ ...item, change_amount: 10, change_percent: null }} />);
+  expect(screen.getByText(/%10,00.*10,00/)).toBeOnTheScreen();
+  view.rerender(<PositionDetailModal {...props} position={{ ...item, change_amount: null, change_percent: null }} />);
+  expect(screen.queryByText(/%10,00.*10,00/)).toBeNull();
+  view.unmount();
+  const card = render(<PositionCard position={{ ...item, change_amount: null, change_percent: null }} pnlMode="DAILY" currencyMode="TRY" usdTryRate={null} onPress={jest.fn()} />);
+  expect(screen.getByText('Günlük veri alınamadı')).toBeOnTheScreen();
+  card.unmount();
+  const stats = calculatePortfolioStats([item], null, null);
+  expect(stats.dailyPnlTry).toBeCloseTo(10);
+  expect(stats.dailyPnlPct).toBeCloseTo(10);
+});
+
 it('separates missing returns from a known loss on the portfolio summary', () => {
   const props = {
     currencyMode: 'USD' as const, pnlMode: 'DAILY' as const, usdTryRate: 32,

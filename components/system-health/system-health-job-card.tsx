@@ -88,7 +88,11 @@ export function SystemHealthJobCard({ item }: SystemHealthJobCardProps) {
   };
 
   const visuals = getHealthVisuals(item.healthStatus);
-  const messageExplanation = formatJobMessageCode(item.messageCode);
+  const messageExplanation = item.jobCode === 'PUSH_WORKER' && item.messageCode === 'JOB_OK'
+    ? 'Bildirim işleyicisi tetiklendi; teslimat ayrıca doğrulanmaz.'
+    : item.jobCode === 'DIAGNOSTICS_CLEANUP' && item.messageCode === 'JOB_OK'
+      ? 'Eski uygulama loglarını temizleme görevi çalıştı.'
+      : formatJobMessageCode(item.messageCode);
   const executionStatusLabel = formatJobExecutionStatus(item.executionStatus);
   const durationFormatted = formatDurationSeconds(item.durationSeconds);
 

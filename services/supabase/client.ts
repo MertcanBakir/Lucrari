@@ -14,6 +14,8 @@ try {
 }
 
 let clientInstance: SupabaseClient<Database> | null = null;
+let authStorageReadFailed = false;
+export function hasAuthStorageReadFailed(): boolean { return authStorageReadFailed; }
 
 function reportStorageFailure(operation: 'read' | 'write' | 'delete', platform: string): void {
   log.warn('supabase.auth.storage.failed', {
@@ -34,13 +36,18 @@ function getAuthStorage() {
         try {
           if (Platform.OS === 'web') {
             if (typeof localStorage !== 'undefined') {
-              return localStorage.getItem(key);
+              const value = localStorage.getItem(key);
+              authStorageReadFailed = false;
+              return value;
             }
             return null;
           }
-          return await SecureStore.getItemAsync(key);
+          const value = await SecureStore.getItemAsync(key);
+          authStorageReadFailed = false;
+          return value;
         } catch {
           reportStorageFailure('read', Platform.OS);
+          authStorageReadFailed = true;
           return null;
         }
       },
@@ -55,7 +62,7 @@ function getAuthStorage() {
           await SecureStore.setItemAsync(key, value);
         } catch {
           reportStorageFailure('write', Platform.OS);
-          // Fallback if secure store write fails
+          throw new Error('Auth storage write failed');
         }
       },
       removeItem: async (key: string): Promise<void> => {
@@ -69,7 +76,7 @@ function getAuthStorage() {
           await SecureStore.deleteItemAsync(key);
         } catch {
           reportStorageFailure('delete', Platform.OS);
-          // Fallback
+          throw new Error('Auth storage delete failed');
         }
       },
     };

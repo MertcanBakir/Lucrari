@@ -21,6 +21,7 @@ import { Colors } from '@/constants/theme';
 import { useAppTheme, ThemeMode } from '@/context/theme-context';
 import { useAuth } from '@/context/auth-context';
 import { useAccountReset } from '@/hooks/use-account-reset';
+import { isRemoteDiagnosticsEnabled } from '@/services/diagnostics/config';
 
 export default function MenuScreen() {
   const router = useRouter();
@@ -31,6 +32,7 @@ export default function MenuScreen() {
   const theme = Colors[isDark ? 'dark' : 'light'];
   const appVersion = Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '—';
   const buildVersion = Application.nativeBuildVersion;
+  const remoteDiagnosticsEnabled = isRemoteDiagnosticsEnabled();
 
   const handleSelectThemeMode = async (mode: ThemeMode) => {
     if (Platform.OS !== 'web') {
@@ -197,14 +199,14 @@ export default function MenuScreen() {
                   <IconSymbol size={18} name="chevron.left.forwardslash.chevron.right" color={theme.tint} />
                 </View>
                 <View>
-                  <Text style={[styles.menuRowTitle, { color: theme.text }]}>Uygulama Günlükleri (Logger)</Text>
+                  <Text style={[styles.menuRowTitle, { color: theme.text }]}>Uygulama Günlükleri</Text>
                   <Text style={[styles.menuRowSubtitle, { color: theme.textSecondary }]}>
-                    Leveled & Scoped Telemetry Aktif
+                    Supabase&apos;e tanılama kaydı gönderimi
                   </Text>
                 </View>
               </View>
-              <View style={[styles.badgeActive, { backgroundColor: theme.positiveBg, borderColor: theme.positiveBorder }]}>
-                <Text style={[styles.badgeActiveText, { color: theme.positive }]}>Aktif</Text>
+              <View style={[styles.badgeActive, { backgroundColor: remoteDiagnosticsEnabled ? theme.positiveBg : theme.surfaceHighlight, borderColor: remoteDiagnosticsEnabled ? theme.positiveBorder : theme.border }]}>
+                <Text style={[styles.badgeActiveText, { color: remoteDiagnosticsEnabled ? theme.positive : theme.textSecondary }]}>{remoteDiagnosticsEnabled ? 'Açık' : 'Kapalı'}</Text>
               </View>
             </View>
 

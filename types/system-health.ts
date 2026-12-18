@@ -48,7 +48,10 @@ export type ExpectedJobCode =
   | 'USDTRY_PRICE'
   | 'EARNINGS_CALENDAR'
   | 'ECONOMIC_CALENDAR'
-  | 'PORTFOLIO_SNAPSHOTS';
+  | 'PORTFOLIO_SNAPSHOTS'
+  | 'INFLATION_BENCHMARK'
+  | 'PUSH_WORKER'
+  | 'DIAGNOSTICS_CLEANUP';
 
 export interface ExpectedJobMetadata {
   jobCode: ExpectedJobCode;
