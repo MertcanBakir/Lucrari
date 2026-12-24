@@ -319,7 +319,7 @@ Yeni analizde tarih alanının ardından **Analiz Vadesi** seçilir. Kısa (1 ay
 1. `GET /v1/providers` ile kullanıcının kullanabileceği sağlayıcı ve modeller alınır; model listesi istemcide hardcode edilmez. `model_options` varsa kullanıcıya `name` gösterilir ve API'ye `id` gönderilir; eski backend yanıtları için `models` alanı geriye dönük fallback olarak korunur.
 2. Her bilinçli yeni analiz isteği için UUID v4 `Idempotency-Key` üretilir. Ağ hatasındaki açık tekrar denemede aynı anahtar ve aynı istek gövdesi korunur.
 3. `POST /v1/analyses` sonucu tamamlanmış rapor kabul edilmez; dönen analiz kimliği kullanıcı bazlı olarak AsyncStorage'da saklanır.
-4. İlk durum kontrolü yaklaşık 2,5 saniye sonra, sonraki kontroller yaklaşık 5 saniyede bir yapılır. Uygulama arka plandayken veya ekran odakta değilken polling durur.
+4. İlk durum kontrolü yaklaşık 2,5 saniye sonra yapılır. `reserved` durumunda kontroller 5 saniyede bir sürer; `running` durumunda görevin oluşturulmasından itibaren 30. saniye beklenir, ardından 5 saniyede bir kontrol edilir. Uygulama arka plandayken veya ekran odakta değilken polling durur.
 5. Yalnızca `status=success` ve `stage=finished` olduğunda rapor endpoint'i çağrılır; terminal hata durumlarında polling sonlandırılır.
 6. Uygulama yeniden açıldığında kullanıcıya ait aktif analiz kimliği okunur ve takip kaldığı yerden sürdürülür.
 7. Analiz kabul edildiğinde oluşturma modalı kapanır ve kullanıcı Agent ana ekranında kalır. Çalışan analiz, rapor detay modalından bağımsız olarak arka planda takip edilir; detay ekranı yalnız kullanıcı geçmiş kartına dokunduğunda açılır.
@@ -345,7 +345,10 @@ Yeni analizlerde analist seçenekleri `market`, `macro` (Makro Analist), `news` 
 
 ### Rapor ve Geçmiş Güvenliği
 
-- Rapor bölümleri backend sırasıyla gösterilir; `disclaimer` bölümü her zaman açık ve görünür tutulur.
+- Rapor bölümleri kendi aralarında backend sırasıyla gösterilir; rapor yanıtında `statistics` varsa agent istatistikleri kaynaklar ve modeller bölümünden hemen önce yer alır, `disclaimer` her zaman açık ve görünür tutulur. İstatistikler yoksa başlık gösterilmez.
+- Agent istatistikleri genel özeti ve aynı eksendeki çalışma zaman çizelgesini gösterir; eksik ölçümler `—`, kısmi sayaçlar `+ ?` ile belirtilir. İstatistikler mevcut rapor isteğiyle alınır ve rapor önbelleğinde saklanır.
+- İçeriği olmayan uyumluluk amaçlı `risk` bölümü gizlenir; içerikli eski risk raporları gösterilir.
+- Markdown tabloları yatay kaydırılabilir hücrelerle gösterilir. Kaynak bilgisi geçerli JSON ise alanlar okunabilir biçimde sunulur; geçersiz veya beklenmeyen içerik metin olarak korunur.
 - Her rapor bölümü bağımsız ve açılır/kapanır bir karttır. `content_markdown: null` geçerli bir "bu ajan çalıştırılmadı" durumu olarak kabul edilir ve raporun tamamını geçersiz kılmaz.
 - Bileşik raporların `parts` alanları ayrı alt başlıklarla gösterilir (`risk.aggressive`, `risk.conservative`, `risk.neutral`, `trade_plan.research_manager` gibi).
 - Rapor açma/yükleme akışı merkezi logger ile izlenir; yalnız analiz kimliği, durum, bölüm ve alt-parça sayıları kaydedilir. Access token, Idempotency-Key ve Markdown rapor metni loglanmaz.

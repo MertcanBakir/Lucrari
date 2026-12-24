@@ -44,7 +44,16 @@ const log = createScopedLogger('useAnalysis');
 const HISTORY_PAGE_SIZE = 20;
 const ACTIVE_ANALYSIS_KEY_PREFIX = 'lucrari:active-analysis:';
 const FIRST_POLL_DELAY_MS = 2_500;
+const INITIAL_WAIT_MS = 30_000;
 const POLL_INTERVAL_MS = 5_000;
+
+function getNextPollDelay(record: AnalysisRecord): number {
+  const elapsedMs = Date.now() - Date.parse(record.createdAt);
+  if (record.status === 'running' && Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < INITIAL_WAIT_MS) {
+    return INITIAL_WAIT_MS - elapsedMs;
+  }
+  return POLL_INTERVAL_MS;
+}
 
 function safeMessage(error: unknown): string {
   if (error instanceof Error && error.message.trim()) return error.message;
@@ -284,7 +293,7 @@ export function useAnalysis(): UseAnalysisResult {
       }
       trackedAnalysisIdRef.current = record.id;
       setTrackedAnalysisId(record.id);
-      nextPollDelayRef.current = firstPoll ? FIRST_POLL_DELAY_MS : POLL_INTERVAL_MS;
+      nextPollDelayRef.current = firstPoll ? FIRST_POLL_DELAY_MS : getNextPollDelay(record);
       void persistActiveAnalysis(record.id);
     },
     [persistActiveAnalysis]
@@ -448,6 +457,7 @@ export function useAnalysis(): UseAnalysisResult {
           return;
         }
 
+        nextPollDelayRef.current = getNextPollDelay(status);
         setPollRetryNonce((value) => value + 1);
       } catch (error) {
         if (

@@ -5,7 +5,15 @@ export type MarkdownBlock =
   | { type: 'numbered'; text: string; number: string }
   | { type: 'quote'; text: string }
   | { type: 'code'; text: string }
+  | { type: 'table'; headers: string[]; alignments: ('left' | 'center' | 'right')[]; rows: string[][] }
   | { type: 'divider' };
+
+function tableCells(line: string): string[] {
+  let text = line.trim();
+  if (text.startsWith('|')) text = text.slice(1);
+  if (text.endsWith('|') && !text.endsWith('\\|')) text = text.slice(0, -1);
+  return text.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'));
+}
 
 export function sanitizeMarkdownSource(source: string): string {
   return source
@@ -43,7 +51,8 @@ export function tokenizeMarkdown(source: string): MarkdownBlock[] {
     }
   };
 
-  for (const line of lines) {
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex];
     if (line.trim().startsWith('```')) {
       flushParagraph();
       if (code === null) code = [];
@@ -62,6 +71,26 @@ export function tokenizeMarkdown(source: string): MarkdownBlock[] {
     if (!trimmed) {
       flushParagraph();
       continue;
+    }
+    if (trimmed.includes('|') && lineIndex + 1 < lines.length) {
+      const headers = tableCells(line);
+      const separators = tableCells(lines[lineIndex + 1]);
+      if (headers.length > 1 && separators.length === headers.length && separators.every((cell) => /^:?-{3,}:?$/.test(cell))) {
+        flushParagraph();
+        const alignments = separators.map((cell): 'left' | 'center' | 'right' =>
+          cell.startsWith(':') && cell.endsWith(':') ? 'center' : cell.endsWith(':') ? 'right' : 'left'
+        );
+        const rows: string[][] = [];
+        lineIndex++;
+        while (lineIndex + 1 < lines.length && lines[lineIndex + 1].trim().includes('|')) {
+          const cells = tableCells(lines[lineIndex + 1]);
+          if (cells.length !== headers.length) break;
+          rows.push(cells);
+          lineIndex++;
+        }
+        blocks.push({ type: 'table', headers, alignments, rows });
+        continue;
+      }
     }
     if (/^([-*_])\1{2,}$/.test(trimmed)) {
       flushParagraph();

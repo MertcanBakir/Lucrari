@@ -112,11 +112,41 @@ export interface AnalysisEffectiveConfig {
   language: AnalysisLanguage;
 }
 
+export type AnalysisStatisticsPartialField = 'input_tokens' | 'output_tokens' | 'http_requests' | 'fallbacks';
+
+export interface AnalysisStatisticsSummary {
+  totalSeconds: number | null;
+  preAnalysisSeconds: number | null;
+  parallelSeconds: number | null;
+  llmCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  httpRequests: number | null;
+  retries: number | null;
+  timeouts: number | null;
+  fallbacks: number | null;
+  partialFields: AnalysisStatisticsPartialField[];
+}
+
+export interface AnalysisStatisticsTimelineEntry {
+  id: string;
+  label: string;
+  startSeconds: number;
+  endSeconds: number;
+  durationSeconds: number;
+}
+
+export interface AnalysisStatistics {
+  summary: AnalysisStatisticsSummary;
+  timeline: AnalysisStatisticsTimelineEntry[];
+}
+
 export interface AnalysisReport {
   sections: AnalysisReportSection[];
   analysisHorizon?: AnalysisHorizon;
   effectiveConfig: AnalysisEffectiveConfig;
   upstreamVersion: string;
+  statistics?: AnalysisStatistics | null;
 }
 
 export interface AnalysisModelSelection {

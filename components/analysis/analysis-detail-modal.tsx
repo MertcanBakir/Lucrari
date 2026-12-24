@@ -12,6 +12,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AnalysisHistoryCard } from '@/components/analysis/analysis-history-card';
+import { AnalysisProvenance } from '@/components/analysis/analysis-provenance';
+import { AnalysisStatisticsView } from '@/components/analysis/analysis-statistics';
 import { SafeMarkdown } from '@/components/analysis/safe-markdown';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
@@ -23,6 +25,7 @@ import {
   formatAnalysisPartTitle,
   isAnalysisActive,
   isAnalysisSuccessful,
+  reportSectionsForDisplay,
 } from '@/utils/analysis';
 import { createScopedLogger } from '@/utils/logger';
 
@@ -67,7 +70,8 @@ export function AnalysisDetailModal({
     setOpenCodes(new Set(initiallyOpen));
   }, [analysisId, report]);
 
-  const sections = report?.sections ?? [];
+  const sections = useMemo(() => reportSectionsForDisplay(report?.sections ?? [], Boolean(report?.statistics)), [report]);
+  const hasRiskContent = sections.some((section) => section.code === 'risk');
   const isActive = analysis ? isAnalysisActive(analysis) : false;
   const isSuccess = analysis ? isAnalysisSuccessful(analysis) : false;
   const configSummary = useMemo(() => {
@@ -94,7 +98,7 @@ export function AnalysisDetailModal({
     const isDisclaimer = item.code === 'disclaimer';
     const isOpen = isDisclaimer || openCodes.has(item.code);
     const parts = Object.entries(item.parts);
-    const hasContent = item.contentMarkdown !== null || parts.length > 0;
+    const hasContent = item.contentMarkdown !== null || parts.length > 0 || (item.code === 'report_agent_statistics' && Boolean(report?.statistics));
     return (
       <View
         style={[
@@ -135,7 +139,10 @@ export function AnalysisDetailModal({
         </TouchableOpacity>
         {isOpen && (
           <View style={[styles.sectionBody, { borderTopColor: theme.borderSubtle }]}>
-            {item.contentMarkdown && <SafeMarkdown source={item.contentMarkdown} />}
+            {item.code === 'report_agent_statistics' && report?.statistics && <AnalysisStatisticsView key={analysisId} statistics={report.statistics} />}
+            {item.contentMarkdown && (item.code === 'provenance'
+              ? <AnalysisProvenance source={item.contentMarkdown} showRisk={hasRiskContent} />
+              : <SafeMarkdown source={item.contentMarkdown} />)}
 
             {parts.map(([partCode, partContent]) => (
               <View
@@ -261,7 +268,7 @@ export function AnalysisDetailModal({
                   </Text>
                 )}
                 <Text style={[styles.detailsText, { color: theme.textSecondary }]}>Modeller: {configSummary}</Text>
-                <Text style={[styles.detailsText, { color: theme.textSecondary }]}>Araştırma turu: {report.effectiveConfig.researchRounds} · Risk turu: {report.effectiveConfig.riskRounds}</Text>
+                <Text style={[styles.detailsText, { color: theme.textSecondary }]}>Araştırma turu: {report.effectiveConfig.researchRounds}{hasRiskContent ? ` · Risk turu: ${report.effectiveConfig.riskRounds}` : ''}</Text>
                 <Text style={[styles.detailsText, { color: theme.textSecondary }]}>TradingAgents: {report.upstreamVersion}</Text>
               </View>
             ) : null

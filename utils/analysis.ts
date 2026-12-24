@@ -17,6 +17,7 @@ import {
   type AnalysisStatus,
 } from '@/types/analysis';
 import { isValidIsoTimestampWithTimezone, isValidUUID } from '@/utils/validation';
+import { normalizeAnalysisStatistics } from '@/utils/analysis-statistics';
 
 const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TICKER_PATTERN = /^[A-Z0-9][A-Z0-9.\-]{0,19}$/;
@@ -328,6 +329,7 @@ export function normalizeAnalysisReport(raw: unknown): AnalysisReport | null {
     ...(analysisHorizon ? { analysisHorizon } : {}),
     effectiveConfig,
     upstreamVersion: raw.upstream_version.trim(),
+    statistics: raw.statistics == null ? null : normalizeAnalysisStatistics(raw.statistics),
   };
 }
 
@@ -337,6 +339,52 @@ const ANALYSIS_PART_TITLES: Record<string, string> = {
   conservative: 'Muhafazakâr yaklaşım',
   neutral: 'Nötr yaklaşım',
 };
+
+export function reportSectionsForDisplay(sections: AnalysisReportSection[], hasStatistics = false): AnalysisReportSection[] {
+  const displaySections = sections.flatMap((section) => {
+    if (section.code === 'risk' && !section.contentMarkdown && Object.keys(section.parts).length === 0) return [];
+    if (section.code !== 'final_assessment' || !section.contentMarkdown) return [section];
+    const lines = section.contentMarkdown.split('\n');
+    let inCode = false;
+    let start = -1;
+    let level = 0;
+    let end = lines.length;
+    for (let i = 0; i < lines.length; i++) {
+      if (/^\s*```/.test(lines[i])) { inCode = !inCode; continue; }
+      if (inCode) continue;
+      const heading = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(lines[i].trim());
+      if (!heading) continue;
+      if (start < 0 && /^(?:Agent Çalışma İstatistikleri|Agent Execution Statistics)$/i.test(heading[2])) {
+        start = i;
+        level = heading[1].length;
+      } else if (start >= 0 && heading[1].length <= level) {
+        end = i;
+        break;
+      }
+    }
+    if (start < 0 || end < lines.length) return [section];
+    const remaining = [...lines.slice(0, start), ...lines.slice(end)].join('\n').trim();
+    const stats = lines.slice(start + 1, end).join('\n').trim();
+    if (!stats) return [section];
+    return [
+      { ...section, contentMarkdown: remaining || null },
+      { code: 'embedded_agent_statistics', title: lines[start].trim().replace(/^#{1,6}\s+/, '').replace(/\s*#+\s*$/, ''), contentMarkdown: stats, parts: {} },
+    ];
+  });
+  const statisticsCodes = new Set(['agent_statistics', 'agent_stats', 'statistics', 'embedded_agent_statistics']);
+  const remaining = displaySections.filter((section) => !statisticsCodes.has(section.code));
+  if (!hasStatistics) return remaining;
+  let insertAt = remaining.findIndex((section) => section.code === 'provenance');
+  if (insertAt < 0) insertAt = remaining.findIndex((section) => section.code === 'disclaimer');
+  if (insertAt < 0) insertAt = remaining.length;
+  remaining.splice(insertAt, 0, {
+    code: 'report_agent_statistics',
+    title: 'Agent Çalışma İstatistikleri',
+    contentMarkdown: null,
+    parts: {},
+  });
+  return remaining;
+}
 
 export function formatAnalysisPartTitle(partCode: string): string {
   const normalized = partCode.trim();
