@@ -1,14 +1,15 @@
-import { normalizeAnalysisReport } from '@/utils/analysis';
+import { normalizeAnalysisReport, reportSectionsForDisplay } from '@/utils/analysis';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { AnalysisAccountModal } from '@/components/analysis/analysis-account-modal';
 import { AnalysisConnectionsModal } from '@/components/analysis/analysis-connections-modal';
 import { AnalysisCreateModal } from '@/components/analysis/analysis-create-modal';
 import { AnalysisDetailModal } from '@/components/analysis/analysis-detail-modal';
+import { AnalysisStatisticsView } from '@/components/analysis/analysis-statistics';
 import { AnalysisHistoryCard } from '@/components/analysis/analysis-history-card';
 import { SafeMarkdown } from '@/components/analysis/safe-markdown';
 import { authenticateRegisteredAccount } from '@/services/auth/auth-service';
-import type { AnalysisProvider } from '@/types/analysis';
+import type { AnalysisProvider, AnalysisStatistics } from '@/types/analysis';
 import { analysis, date, report } from '../fixtures/ui/fixtures';
 
 jest.mock('@/services/auth/auth-service', () => ({ authenticateRegisteredAccount: jest.fn() }));
@@ -20,6 +21,14 @@ const provider: AnalysisProvider = {
   provider: 'openai', models: ['test-model'], modelOptions: [{ id: 'test-model', name: 'Test model' }], authType: 'api_key',
 };
 const connection = { id: 'connection-1', provider: 'openai', name: 'Kişisel bağlantı', createdAt: date, verifiedAt: null };
+const statistics: AnalysisStatistics = {
+  summary: { totalSeconds: 100, preAnalysisSeconds: 10, parallelSeconds: null, llmCalls: 3, inputTokens: 1457, outputTokens: 50, httpRequests: 32, retries: null, timeouts: 0, fallbacks: 1, partialFields: ['input_tokens', 'http_requests'] },
+  timeline: [
+    { id: 'pre_analysis', label: 'Pre-analysis', startSeconds: 0, endSeconds: 10, durationSeconds: 10 },
+    { id: 'run_0', label: 'Market Analyst', startSeconds: 10, endSeconds: 60, durationSeconds: 50 },
+    { id: 'run_1', label: 'Market Analyst', startSeconds: 10, endSeconds: 30, durationSeconds: 20 },
+  ],
+};
 
 function createConnections(items = [connection]) {
   return {
@@ -233,5 +242,101 @@ it.each([
     expect(screen.getByText('Geçmiş yatırımcı duyarlılığı')).toBeOnTheScreen();
     fireEvent.press(screen.getByLabelText('Haber Analisti bölümünü genişlet'));
     expect(screen.getByText('Geçmiş haber analizi')).toBeOnTheScreen();
+  }
+});
+
+it('keeps report order, hides empty risk, and renders structured statistics before sources', () => {
+  const sections = [
+    { code: 'technical', title: 'Teknik', contentMarkdown: 'Teknik içerik', parts: {} },
+    { code: 'fundamentals', title: 'Temel', contentMarkdown: 'Temel içerik', parts: {} },
+    { code: 'bull', title: 'Bull', contentMarkdown: 'Bull içeriği', parts: {} },
+    { code: 'bear', title: 'Bear', contentMarkdown: 'Bear içeriği', parts: {} },
+    { code: 'risk', title: 'Risk', contentMarkdown: null, parts: {} },
+    { code: 'final_assessment', title: 'Nihai', contentMarkdown: 'Karar\n\n#### Agent Çalışma İstatistikleri\n\n| Agent | Input |\n| --- | ---: |\n| Market | 1,457 |', parts: {} },
+    { code: 'provenance', title: 'Kaynaklar', contentMarkdown: JSON.stringify({ configuration: { quick: { provider: 'openai', model: 'model-a' }, risk_rounds: 1 }, data_freshness: 'not_independently_verified' }), parts: {} },
+    { code: 'disclaimer', title: 'Uyarı', contentMarkdown: 'Uyarı içeriği', parts: {} },
+  ];
+  render(<AnalysisDetailModal analysis={analysis} report={{ ...report, sections, statistics }} isLoading={false} error={null} onClose={jest.fn()} />);
+  const buttons = screen.getAllByRole('button').map((button) => button.props.accessibilityLabel);
+  expect(buttons.filter((name) => typeof name === 'string' && /bölümünü/.test(name))).toEqual([
+    'Teknik bölümünü genişlet', 'Temel bölümünü genişlet', 'Bull bölümünü genişlet', 'Bear bölümünü genişlet',
+    'Nihai bölümünü daralt', 'Agent Çalışma İstatistikleri bölümünü genişlet', 'Kaynaklar bölümünü genişlet', 'Uyarı bölümünü daralt',
+  ]);
+  expect(screen.queryByText(/Risk turu/)).toBeNull();
+  fireEvent.press(screen.getByLabelText('Agent Çalışma İstatistikleri bölümünü genişlet'));
+  expect(screen.getByText('1.457 + ?')).toBeOnTheScreen();
+  fireEvent.press(screen.getByLabelText('Kaynaklar bölümünü genişlet'));
+  expect(screen.getByText('model-a')).toBeOnTheScreen();
+  expect(screen.getByText('Bağımsız olarak doğrulanmadı')).toBeOnTheScreen();
+});
+
+it('renders historical risk content and invalid provenance without losing text', () => {
+  const sections = [
+    { code: 'risk', title: 'Risk', contentMarkdown: 'Eski risk', parts: {} },
+    { code: 'provenance', title: 'Kaynaklar', contentMarkdown: '{invalid json', parts: {} },
+    { code: 'disclaimer', title: 'Uyarı', contentMarkdown: 'Uyarı', parts: {} },
+  ];
+  render(<AnalysisDetailModal analysis={analysis} report={{ ...report, sections }} isLoading={false} error={null} onClose={jest.fn()} />);
+  fireEvent.press(screen.getByLabelText('Risk bölümünü genişlet'));
+  fireEvent.press(screen.getByLabelText('Kaynaklar bölümünü genişlet'));
+  expect(screen.getByText('Eski risk')).toBeOnTheScreen();
+  expect(screen.queryByText('Agent Çalışma İstatistikleri')).toBeNull();
+  expect(screen.getByText('{invalid json')).toBeOnTheScreen();
+  expect(screen.getByText(/Risk turu/)).toBeOnTheScreen();
+});
+
+it('places structured statistics before provenance without reordering other sections', () => {
+  const section = (code: string) => ({ code, title: code, contentMarkdown: code, parts: {} });
+  const original = ['technical', 'final_assessment', 'provenance', 'statistics', 'disclaimer'].map(section);
+  expect(reportSectionsForDisplay(original, true).map((item) => item.code)).toEqual([
+    'technical', 'final_assessment', 'report_agent_statistics', 'provenance', 'disclaimer',
+  ]);
+  expect(original.map((item) => item.code)).toEqual(['technical', 'final_assessment', 'provenance', 'statistics', 'disclaimer']);
+});
+
+it('shows partial and unavailable measurements and positions repeated parallel runs on a shared axis', () => {
+  render(<AnalysisStatisticsView statistics={statistics} />);
+  expect(screen.getByText('32 + ?')).toBeOnTheScreen();
+  expect(screen.getByText('1.457 + ?')).toBeOnTheScreen();
+  expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
+  fireEvent(screen.getByTestId('timeline-track-pre_analysis'), 'layout', { nativeEvent: { layout: { width: 200, height: 12, x: 0, y: 0 } } });
+  expect(screen.getByTestId('timeline-bar-run_0')).toHaveStyle({ left: 20, width: 100 });
+  expect(screen.getByTestId('timeline-bar-run_1')).toHaveStyle({ left: 20, width: 40 });
+  fireEvent.press(screen.getByLabelText('Market Analyst, süre 20 sn, ayrıntıları göster'));
+  expect(screen.getByText('Başlangıç: 10 sn · Bitiş: 30 sn · Süre: 20 sn')).toBeOnTheScreen();
+});
+
+it('keeps the overview for an empty timeline and avoids division on a zero axis', () => {
+  const view = render(<AnalysisStatisticsView statistics={{ ...statistics, timeline: [] }} />);
+  expect(screen.getByText('Genel performans özeti')).toBeOnTheScreen();
+  expect(screen.queryByText('Agent çalışma zaman çizelgesi')).toBeNull();
+  view.rerender(<AnalysisStatisticsView statistics={{ ...statistics, summary: { ...statistics.summary, totalSeconds: 0 }, timeline: [{ id: 'zero', label: 'Agent', startSeconds: 0, endSeconds: 0, durationSeconds: 0 }] }} />);
+  expect(screen.getByText('Zaman ekseni için süre ölçümü bulunmuyor.')).toBeOnTheScreen();
+});
+
+it('keeps a very short final run inside a narrow track and uses the latest end for the axis', () => {
+  render(<AnalysisStatisticsView statistics={{ ...statistics, summary: { ...statistics.summary, totalSeconds: 10 }, timeline: [
+    { id: 'short', label: 'Very long agent name for a narrow mobile screen', startSeconds: 99.99, endSeconds: 100, durationSeconds: 0.01 },
+  ] }} />);
+  fireEvent(screen.getByTestId('timeline-track-short'), 'layout', { nativeEvent: { layout: { width: 80, height: 12, x: 0, y: 0 } } });
+  expect(screen.getByTestId('timeline-bar-short')).toHaveStyle({ left: 77, width: 3 });
+  expect(screen.getByText('100 sn')).toBeOnTheScreen();
+});
+
+it('renders financial table cells and footnotes', () => {
+  render(<SafeMarkdown source={'| Tür | Aralık | Temas* |\n| --- | ---: | ---: |\n| Destek | 137,60–144,29 | 4 |\n\n* Toplam temas açıklaması.'} />);
+  expect(screen.getByLabelText('Tablo, yatay kaydırılabilir')).toBeOnTheScreen();
+  expect(screen.getByText('137,60–144,29')).toBeOnTheScreen();
+  expect(screen.getByText('Toplam temas açıklaması.')).toBeOnTheScreen();
+});
+
+it('does not split statistics headings inside code or before subsequent decision content', () => {
+  const base = { code: 'final_assessment', title: 'Karar', parts: {} };
+  for (const contentMarkdown of [
+    '```\n#### Agent Çalışma İstatistikleri\nexample\n```',
+    'Karar\n#### Agent Execution Statistics\nÖlçüm\n#### Sonuç\nDevam',
+  ]) {
+    const section = { ...base, contentMarkdown };
+    expect(reportSectionsForDisplay([section])).toEqual([section]);
   }
 });

@@ -43,6 +43,18 @@ it('keeps the newest three complete reports and opens them after reload', async 
   expect(result.items[0].report.sections[0].title).toBe('Market');
 });
 
+it('preserves optional statistics in cached reports and accepts older cache entries', async () => {
+  const statistics = {
+    summary: { totalSeconds: null, preAnalysisSeconds: 3, parallelSeconds: null, llmCalls: 1, inputTokens: 20, outputTokens: 10, httpRequests: null, retries: null, timeouts: null, fallbacks: null, partialFields: ['input_tokens' as const] },
+    timeline: [{ id: 'run_0', label: 'Market Analyst', startSeconds: 3, endSeconds: 5, durationSeconds: 2 }],
+  };
+  await saveAnalysisReportCache('user-a', record('r1', 1), report);
+  await saveAnalysisReportCache('user-a', record('r2', 2), { ...report, statistics });
+  const cached = await loadAnalysisReportCache('user-a');
+  expect(cached.items[0].report.statistics).toEqual(statistics);
+  expect(cached.items[1].report.statistics).toBeUndefined();
+});
+
 it('does not delete existing reports when index writing fails', async () => {
   await saveAnalysisReportCache('user-a', record('r1', 1), report);
   storage.setItem.mockRejectedValueOnce(new Error('disk full'));

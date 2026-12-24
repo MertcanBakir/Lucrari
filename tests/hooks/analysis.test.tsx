@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
 import { useAuth } from '@/context/auth-context';
 import { useAnalysis } from '@/hooks/use-analysis';
 import { useAnalysisConnections } from '@/hooks/use-analysis-connections';
@@ -270,4 +271,61 @@ it('resumes a stored analysis without displaying an unrequested report', async (
   expect(hook.result.current.history).toEqual([failed]);
   expect(service.fetchAnalysisReport).not.toHaveBeenCalled();
   expect(storage.removeItem).toHaveBeenCalledWith('lucrari:active-analysis:account-a');
+});
+
+it('polls reserved work every five seconds and waits until creation plus thirty seconds when running', async () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date('2026-09-01T12:00:00Z'));
+  mockFocused = true;
+  const fresh = { ...running, createdAt: new Date().toISOString() };
+  const reserved = { ...fresh, status: 'reserved' } as AnalysisRecord;
+  service.startAnalysis.mockResolvedValue(reserved);
+  service.fetchAnalysisStatus.mockResolvedValueOnce(reserved).mockResolvedValue(fresh);
+  const hook = renderHook(() => useAnalysis());
+  await act(async () => {});
+  await act(() => hook.result.current.startNewAnalysis(input).then(() => {}));
+  await act(async () => jest.advanceTimersByTime(2499));
+  expect(service.fetchAnalysisStatus).toHaveBeenCalledTimes(0);
+  await act(async () => jest.advanceTimersByTime(1));
+  expect(service.fetchAnalysisStatus).toHaveBeenCalledTimes(1);
+  await act(async () => jest.advanceTimersByTime(5000));
+  expect(service.fetchAnalysisStatus).toHaveBeenCalledTimes(2);
+  await act(async () => jest.advanceTimersByTime(22499));
+  expect(service.fetchAnalysisStatus).toHaveBeenCalledTimes(2);
+  await act(async () => jest.advanceTimersByTime(1));
+  expect(service.fetchAnalysisStatus).toHaveBeenCalledTimes(3);
+  await act(async () => jest.advanceTimersByTime(5000));
+  expect(service.fetchAnalysisStatus).toHaveBeenCalledTimes(4);
+  hook.unmount();
+});
+
+it('resumes using the original creation time and suspends timers while unfocused or backgrounded', async () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date('2026-09-01T12:00:20Z'));
+  mockFocused = true;
+  const fresh = { ...running, createdAt: '2026-09-01T12:00:00.000Z' };
+  storage.getItem.mockResolvedValue(fresh.id);
+  service.fetchAnalysisStatus.mockResolvedValue(fresh);
+  const hook = renderHook(() => useAnalysis());
+  await act(async () => {});
+  await act(async () => jest.advanceTimersByTime(2500));
+  expect(service.fetchAnalysisStatus).toHaveBeenCalledTimes(1);
+  mockFocused = false;
+  hook.rerender(undefined);
+  await act(async () => jest.advanceTimersByTime(5000));
+  expect(service.fetchAnalysisStatus).toHaveBeenCalledTimes(1);
+  mockFocused = true;
+  hook.rerender(undefined);
+  await act(async () => jest.advanceTimersByTime(5000));
+  expect(service.fetchAnalysisStatus).toHaveBeenCalledTimes(2);
+  const listener = jest.mocked(AppState.addEventListener).mock.calls[0][1];
+  act(() => listener('background'));
+  await act(async () => jest.advanceTimersByTime(10000));
+  expect(service.fetchAnalysisStatus).toHaveBeenCalledTimes(2);
+  act(() => listener('active'));
+  await act(async () => jest.advanceTimersByTime(5000));
+  expect(service.fetchAnalysisStatus).toHaveBeenCalledTimes(3);
+  hook.unmount();
+  await act(async () => jest.advanceTimersByTime(10000));
+  expect(service.fetchAnalysisStatus).toHaveBeenCalledTimes(3);
 });

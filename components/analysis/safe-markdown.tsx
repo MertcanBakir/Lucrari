@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 import { useAppTheme } from '@/context/theme-context';
@@ -49,6 +49,23 @@ export function SafeMarkdown({ source }: { source: string }) {
       {blocks.map((block, index) => {
         if (block.type === 'divider') {
           return <View key={index} style={[styles.divider, { backgroundColor: theme.borderSubtle }]} />;
+        }
+        if (block.type === 'table') {
+          return (
+            <ScrollView key={index} horizontal accessibilityLabel="Tablo, yatay kaydırılabilir" style={[styles.table, { borderColor: theme.borderSubtle }]}>
+              <View>
+                {[block.headers, ...block.rows].map((row, rowIndex) => (
+                  <View key={rowIndex} style={[styles.tableRow, { borderColor: theme.borderSubtle }, rowIndex === 0 && { backgroundColor: theme.backgroundSecondary }]}>
+                    {row.map((cell, cellIndex) => (
+                      <Text key={cellIndex} style={[styles.tableCell, { textAlign: block.alignments[cellIndex], color: theme.text }, rowIndex === 0 && styles.bold]}>
+                        <InlineMarkdown text={cell} color={theme.text} linkColor={theme.tint} />
+                      </Text>
+                    ))}
+                  </View>
+                ))}
+              </View>
+            </ScrollView>
+          );
         }
         if (block.type === 'heading') {
           return (
@@ -116,4 +133,7 @@ const styles = StyleSheet.create({
   code: { borderRadius: 10, padding: 12 },
   codeText: { fontFamily: 'monospace', fontSize: 13, lineHeight: 19 },
   divider: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
+  table: { borderWidth: 1, borderRadius: 10 },
+  tableRow: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
+  tableCell: { width: 150, padding: 10, fontSize: 13, lineHeight: 19 },
 });

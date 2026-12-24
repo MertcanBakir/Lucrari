@@ -552,6 +552,27 @@ describe('FinBot Analysis frontend contract', () => {
     assert.equal(normalizeAnalysisReport({ ...raw, sections: raw.sections.slice(0, 1) }), null);
   });
 
+  it('normalizes optional report statistics without losing old reports or trusting invalid timings', () => {
+    const raw = {
+      sections: [{ code: 'disclaimer', title: 'Uyarı', content_markdown: 'Uyarı', parts: {} }],
+      effective_config: { quick: { provider: 'openai', model: 'm' }, deep: { provider: 'openai', model: 'm' }, research_rounds: 1, risk_rounds: 0, analysts: ['market'], language: 'tr' },
+      upstream_version: '1.3.0',
+    };
+    const stats = {
+      summary: { total_seconds: 142.5, pre_analysis_seconds: 3.2, parallel_seconds: null, llm_calls: 14, input_tokens: 48250, output_tokens: 8240, http_requests: 32, retries: null, timeouts: 0, fallbacks: 1, partial_fields: ['http_requests'] },
+      timeline: [{ id: 'run_0_0', label: 'Market Analyst', start_seconds: 3.2, end_seconds: 59.4, duration_seconds: 56.2 }],
+    };
+    assert.equal(normalizeAnalysisReport(raw)?.statistics, null);
+    assert.equal(normalizeAnalysisReport({ ...raw, statistics: null })?.statistics, null);
+    const normalized = normalizeAnalysisReport({ ...raw, statistics: stats });
+    assert.equal(normalized?.statistics?.summary.parallelSeconds, null);
+    assert.deepEqual(normalized?.statistics?.summary.partialFields, ['http_requests']);
+    assert.equal(normalized?.statistics?.timeline[0].startSeconds, 3.2);
+    const { http_requests: _http, ...withoutHttp } = stats.summary;
+    assert.equal(normalizeAnalysisReport({ ...raw, statistics: { ...stats, summary: withoutHttp } })?.statistics?.summary.httpRequests, null);
+    assert.equal(normalizeAnalysisReport({ ...raw, statistics: { ...stats, timeline: [{ ...stats.timeline[0], end_seconds: -1 }] } })?.statistics, null);
+  });
+
   it('accepts real report sections with null main content and preserves Markdown parts', () => {
     const raw = {
       sections: [
