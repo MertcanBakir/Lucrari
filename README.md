@@ -211,7 +211,7 @@ Lucrari ana sayfasında (`app/(tabs)/index.tsx`), seçili gün olay listesinin a
 - **Sayfalama, Kompakt Görünüm ve Kart Düzeni**:
   - Header alanında solda "İzleme Listesi" başlığı ve `X Varlık` rozeti, sağda `+ Ekle` butonu yer alır; başlık alanı asla buton kalabalığı veya taşma yaratmaz.
   - İzleme listesi satırlarında kalıcı buton yer almaz; varsayılan durumda yalnızca finansal bilgiler (Sembol, Piyasa, Şirket, Fiyat, Getiri) temiz şekilde gösterilir.
-  - Bir satır sola kaydırıldığında (swipe left), kart akıcı yay fiziğiyle kayarak arkasındaki kırmızı **“Sil”** aksiyonunu ortaya çıkarır; varlığı listeden çıkarmak için bu aksiyona dokunulması gerekir.
+  - Gesture Handler ve Reanimated ile sola sürükleme veya kısa ve hızlı bir sola kaydırma **Sil** düğmesini açık bırakır. Sağa kaydırmak satırı kapatır. Yalnızca açık satırdaki düğmeye dokunmak varlığı listeden çıkarır.
   - Liste genelinde aynı anda yalnızca tek bir satır açık kalabilir; başka bir satır açıldığında, kapalı başka bir satıra dokunulduğunda veya sayfalama/başlık kontrolleri kullanıldığında açık olan satır otomatik olarak kapanır.
   - İlk açılışta 20 kayıt çekilir; dar görünümde ilk 5 varlık gösterilir.
   - Toplam 5'ten fazla varlık olduğunda listenin en altında tüm genişliği kullanan sade bir **“Tümünü Gör” / “Daralt”** footer kontrolü yer alır.
@@ -281,11 +281,11 @@ Sistem ve Veri Durumu ekranı `get_mobile_system_health` RPC’si üzerinden fiy
 
 Agent sekmesi, EC2 erişilebilirken raporu olan son üç başarılı veya kısmi analizi otomatik olarak uygulamanın özel dosya alanına kaydeder. Sıralama bitiş zamanına göre yapılır; rapor ve liste kartı bilgileri birlikte saklanır. EC2 kapalıyken bu kayıtlar son eşitleme zamanı ile gösterilir ve analiz API'sine istek gönderilmez. Yeni kurulumda ilk çevrimiçi eşitlemeye kadar yerel rapor yoktur. Web hedefinde dosya önbelleği kullanılmaz. Hesaptan çıkınca veya hesap değişince kayıtlı raporlar temizlenir.
 
-Menüdeki **Agent servisi** kartı API ve kaynak durumunu gösterir. Kart `/agent-health` detay sayfasını açar. CPU yüzdesi, mantıksal çekirdek sayısı, örnekleme aralığı, bellek kullanımı (GiB), kullanılabilir bellek, kaynak örnekleme zamanı ve sistem çalışma süresi burada gösterilir.
+Menüdeki **Agent servisi** kartı sunucu ve API durumunu gösterir. Kart `/agent-health` detay sayfasını açar. CPU yüzdesi, mantıksal çekirdek sayısı, örnekleme aralığı, bellek kullanımı (GiB), kullanılabilir bellek, kaynak örnekleme zamanı ve sistem çalışma süresi burada gösterilir.
 
 Detay ekranındaki **FinBot sunucusu** kartı, analiz sunucusundan bağımsız `EXPO_PUBLIC_SERVER_MANAGEMENT_API_URL` üzerinden `GET /status`, gövdesiz `POST /start` ve `POST /stop` çağrılarını yapar. Yönetim API’si EC2 kapalıyken de erişilebilir. Mevcut Supabase access tokenı gönderilir; AWS anahtarı kullanılmaz. Analiz, rapor ve `/healthz` istekleri mevcut `EXPO_PUBLIC_ANALYSIS_API_URL` adresinde kalır.
 
-- Yönetim yalnız oturum hazırken, ekran odaktayken ve uygulama ön plandayken sorgulanır. `401` oturumu yenileme uyarısı verir; `403` yönetim düğmelerini gizler. Kaynak sağlık ekranı kullanılabilir kalır.
+- Oturum hazırken ve uygulama ön plandayken açılış kontrolü ana ekranı bekletmeden başlar. Bu kontrol kapalı sunucuyu başlatmaz. `401` oturumu yenileme uyarısı verir; `403` yönetim düğmelerini gizler. Kaynak sağlık ekranı kullanılabilir kalır.
 - `stopped` durumunda başlatma, `running` durumunda onaylı durdurma sunulur. `pending`/`stopping` sırasında işlem düğmeleri devre dışıdır. Mutasyonlar otomatik tekrarlanmaz; çift dokunma engellenir.
 - Geçişte veya EC2 çalışırken API henüz hazır değilse, tamamlanan istekler arasında 5 saniye beklenir; otomatik takip en fazla 5 dakika sürer. Ardından elle yeniden deneme gerekir. Ekran kapanınca, hesap değişince veya uygulama arka plana geçince takip iptal edilir. Menüde kararlı durumda sürekli EC2 sorgusu yapılmaz; detay ekranında her kaynak yenilemesinden önce EC2 durumu yeniden doğrulanır.
 - EC2 `running` olması API’nin hazır olduğunu kanıtlamaz. İlk sağlık isteği sürerken “Sunucu açılıyor” gösterilir. Sağlık kontrolü başarılı olunca “API çevrimiçi”, başarısız olunca “API’ye henüz ulaşılamıyor” ve yeniden deneme gösterilir. Sağlık hatası EC2’nin `running` durumunu değiştirmez.
@@ -293,9 +293,13 @@ Detay ekranındaki **FinBot sunucusu** kartı, analiz sunucusundan bağımsız `
 - `409 ANALYSIS_ACTIVE` bekleyen/çalışan analiz nedeniyle kapatmanın reddedildiğini gösterir. Backend’in kapatma öncesi iş kontrolü ve yeni analiz kabulünü engelleyen akışı değiştirilmez; mobil istemci bu kontrolleri atlamaz. Analiz ekranının mevcut yetki kuralları korunur.
 - Gerçek yetkili başlat/durdur döngüsü fiziksel cihazda ayrıca doğrulanmalıdır; otomatik testler canlı sunucuyu değiştirmez.
 
+Genel ve yetkili `/healthz` yanıtlarındaki isteğe bağlı `finbotagents_version` alanı çalışan FinBotAgents sürümünü belirtir. Agent başlığı ve detay ekranındaki FinBot sunucusu kartı bu değeri ortak durumdan okur. Menüde sürüm gösterilmez. Alan eksik veya boşsa ya da API erişilemiyorsa sürüm gizlenir. Sürüm için ek istek yapılmaz.
+
 Detay sorgusu mevcut Supabase oturumunun güncel access token'ıyla `GET /healthz` isteği yapar. Mevcut API istemcisi 401 yanıtında oturumu bir kez yeniler. Backend yalnız yapılandırılmış kişisel hesap sahibine detay verir. 403 yetki gereksinimi, geçersiz oturum ve bağlantı hatası ayrı gösterilir. Kaynak bilgisi olmayan eski/public sağlık yanıtları API erişimi olarak gösterilir.
 
-Menü ve detay ekranı önce yönetim API’sinden EC2 durumunu doğrular. `stopped`, `pending` ve `stopping` durumlarında analiz API’sine `/healthz` isteği gönderilmez. Yönetim durumu doğrulanamazsa son EC2 durumu korunur ve sağlık sorgusu yapılmaz. Yalnız `running` doğrulandıktan sonra menü public sağlık kontrolü, detay ekranı kaynak sağlık kontrolü yapar; kaynak yetkisi reddedilirse public sağlık ayrı doğrulanır. Detay ekranı odaktayken ve uygulama ön plandayken, API hazır olduktan sonra 12 saniye bekleyerek yeniden yönetim durumu ve kaynakları kontrol eder. Detaydaki sunucu kartı aynı sonucu kullanır; ikinci bir sorgu döngüsü başlatmaz. Menü kartı odaklandığında aynı yönetim/sağlık akışıyla kontrol edilir. İstekler önbelleksizdir, aynı anda ikinci istek başlatılmaz ve kullanıcı değişimi, ekran kapanması veya uygulamanın arka plana geçmesi bekleyen isteği iptal eder. Başarısız yenilemede eski sayılar gösterilmez.
+Kök yerleşimdeki `ServerManagementProvider` oturuma özel son durumu bellekte tutar. Açılış, menü ve Agent sekmesi devam eden genel kontrolü paylaşır. Menüye dönüldüğünde 60 saniyeden yeni kararlı sonuç kullanılır. Yenileme sırasında menü son durumu göstermeye devam eder. Hesap değişimi önbelleği temizler. Uygulama arka plana geçtiğinde istekler ve zamanlayıcılar iptal edilir. Geliştirme modunda `health.duration` kayıtları yönetim ve sağlık isteklerinin sürelerini milisaniye olarak ayrı gösterir.
+
+Önce yönetim API’sinden EC2 durumu doğrulanır. `stopped`, `pending` ve `stopping` durumlarında sağlık isteği gönderilmez. EC2 çalışıyorsa genel kontrol public `/healthz` adresini kullanır. Detay ekranı odaktayken kaynaklar için yetkili sorgu yapılır. Kaynak yetkisi reddedilirse public sağlık ayrı doğrulanır. API hazır olduğunda her kontrolün tamamlanmasından 12 saniye sonra EC2 ve kaynaklar yeniden sorgulanır. Detaydan çıkıldığında kaynak takibi durur ve son servis durumu menüde kullanılabilir. Başarısız yenilemede eski kaynak sayıları gösterilmez.
 
 Agent sekmesi de analiz geçmişi, model kataloğu, bağlantılar, raporlar ve durum takibi için önce sunucu yönetim durumunu doğrular. `stopped`, `pending`, `stopping` veya doğrulanmamış durumda analiz API’sine istek göndermez ve yeni analiz oluşturmayı kapatır. `running` sonrasında public `/healthz` başarılı olunca verileri yükler; çalışan EC2 odaktayken 60 saniye arayla yeniden doğrulanır. Yönetim yetkisi `403` ile reddedilen diğer kullanıcılar için public sağlık kontrolü bir kez yapılır; başarılıysa mevcut analiz erişim kuralları uygulanır. Bu kullanıcıların EC2 kapalıyken public sağlık adresine tek istek göndermesini önlemek, backend’in salt okunur durumu ayrıca açmasını gerektirir. Ekran odağı/oturum değişince bekleyen okuma istekleri iptal edilir.
 
@@ -314,7 +318,7 @@ Alt navigasyondaki **Agent** sekmesi, FinBot Analysis Backend üzerinden yeni fi
 
 ### Analiz Yaşam Döngüsü
 
-Yeni analizde tarih alanının ardından **Analiz Vadesi** seçilir. Kısa (1 ay), Orta (3 ay) ve Uzun (12 ay) seçenekleri hem Kişisel ChatGPT hem API anahtarı modunda `request.analysis_horizon` olarak gönderilir. Vade bilgisi olan analizler geçmişte bu bilgiyle gösterilir.
+Yeni analizde tarih alanı gösterilmez. İstek başlatılırken cihazın yerel takvim günü `request.analysis_date` olarak gönderilir. Aynı isteğin tekrarında ilk gönderilen tarih korunur. **Analiz Vadesi** için Kısa (1 ay), Orta (3 ay) ve Uzun (12 ay) seçenekleri hem Kişisel ChatGPT hem API anahtarı modunda `request.analysis_horizon` olarak gönderilir. Vade bilgisi olan analizler geçmişte bu bilgiyle gösterilir.
 
 1. `GET /v1/providers` ile kullanıcının kullanabileceği sağlayıcı ve modeller alınır; model listesi istemcide hardcode edilmez. `model_options` varsa kullanıcıya `name` gösterilir ve API'ye `id` gönderilir; eski backend yanıtları için `models` alanı geriye dönük fallback olarak korunur.
 2. Her bilinçli yeni analiz isteği için UUID v4 `Idempotency-Key` üretilir. Ağ hatasındaki açık tekrar denemede aynı anahtar ve aynı istek gövdesi korunur.
@@ -345,10 +349,10 @@ Yeni analizlerde analist seçenekleri `market`, `macro` (Makro Analist), `news` 
 
 ### Rapor ve Geçmiş Güvenliği
 
-- Rapor bölümleri kendi aralarında backend sırasıyla gösterilir; rapor yanıtında `statistics` varsa agent istatistikleri kaynaklar ve modeller bölümünden hemen önce yer alır, `disclaimer` her zaman açık ve görünür tutulur. İstatistikler yoksa başlık gösterilmez.
+- Rapor bölümleri kendi aralarında backend sırasıyla gösterilir; rapor yanıtında `statistics` varsa agent istatistikleri yasal uyarıdan hemen önce yer alır. `disclaimer` her zaman açık ve görünür tutulur. İstatistikler yoksa başlık gösterilmez.
 - Agent istatistikleri genel özeti ve aynı eksendeki çalışma zaman çizelgesini gösterir; eksik ölçümler `—`, kısmi sayaçlar `+ ?` ile belirtilir. İstatistikler mevcut rapor isteğiyle alınır ve rapor önbelleğinde saklanır.
 - İçeriği olmayan uyumluluk amaçlı `risk` bölümü gizlenir; içerikli eski risk raporları gösterilir.
-- Markdown tabloları yatay kaydırılabilir hücrelerle gösterilir. Kaynak bilgisi geçerli JSON ise alanlar okunabilir biçimde sunulur; geçersiz veya beklenmeyen içerik metin olarak korunur.
+- Markdown tabloları yatay kaydırılabilir hücrelerle gösterilir. Çevrimiçi ve kayıtlı raporlarda Kullanılan veri ve modeller (`provenance`) bölümü gizlenir. Hızlı ve derin model adları Analiz ayrıntıları bölümünde gösterilir.
 - Her rapor bölümü bağımsız ve açılır/kapanır bir karttır. `content_markdown: null` geçerli bir "bu ajan çalıştırılmadı" durumu olarak kabul edilir ve raporun tamamını geçersiz kılmaz.
 - Bileşik raporların `parts` alanları ayrı alt başlıklarla gösterilir (`risk.aggressive`, `risk.conservative`, `risk.neutral`, `trade_plan.research_manager` gibi).
 - Rapor açma/yükleme akışı merkezi logger ile izlenir; yalnız analiz kimliği, durum, bölüm ve alt-parça sayıları kaydedilir. Access token, Idempotency-Key ve Markdown rapor metni loglanmaz.

@@ -23,7 +23,7 @@ beforeEach(() => {
   jest.mocked(AppState.addEventListener).mockReturnValue({ remove: jest.fn() });
   management.mockReset().mockResolvedValue('stopped');
   resources.mockReset().mockResolvedValue(normalizeAgentHealth(hostHealthPayload));
-  publicHealth.mockReset().mockResolvedValue(true);
+  publicHealth.mockReset().mockResolvedValue({ apiReady: true, version: 'v1.4.2' });
 });
 afterEach(() => jest.useRealTimers());
 
@@ -62,4 +62,25 @@ it.each([401, 403, 500, 503])('never guesses EC2 state or probes health after ma
   expect(screen.queryByText('Sunucuyu başlat')).toBeNull(); expect(screen.queryByText('Sunucuyu durdur')).toBeNull();
   if (status >= 500) expect(screen.getByText('Durum alınamadı')).toBeOnTheScreen();
   expect(screen.getByLabelText('Geri Dön')).toBeOnTheScreen();
+});
+
+it('shows the running version only on detail and removes it when stopped', async () => {
+  management.mockResolvedValue('running');
+  resources.mockResolvedValue(normalizeAgentHealth({ ...hostHealthPayload, finbotagents_version: ' v1.4.2 ' }));
+  const menu = render(<AnalysisHealthMenuItem />);
+  await act(async () => {});
+  expect(screen.queryByText('v1.4.2')).toBeNull();
+  expect(screen.queryByText(/Son kontrol/)).toBeNull();
+  menu.unmount();
+  render(<AgentHealthScreen />);
+  await act(async () => {});
+  expect(screen.getByText('FinBotAgents sürümü')).toBeOnTheScreen();
+  expect(screen.getByText('v1.4.2')).toBeOnTheScreen();
+  resources.mockResolvedValue(normalizeAgentHealth({ status: 'ok', finbotagents_version: 'v1.5.0' }));
+  await act(async () => jest.advanceTimersByTime(12_000));
+  expect(screen.getByText('v1.5.0')).toBeOnTheScreen();
+  management.mockResolvedValue('stopped');
+  await act(async () => jest.advanceTimersByTime(12_000));
+  expect(screen.queryByText('v1.5.0')).toBeNull();
+  expect(resources).toHaveBeenCalledTimes(2);
 });

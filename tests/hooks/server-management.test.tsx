@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
 import { useAuth } from '@/context/auth-context';
-import { useServerManagement, SERVER_TRANSITION_TIMEOUT_MS } from '@/hooks/use-server-management';
+import { ServerManagementProvider, useServerManagement, SERVER_TRANSITION_TIMEOUT_MS } from '@/hooks/use-server-management';
 import { checkAnalysisHealth, fetchAgentHealth } from '@/services/analysis/analysis-service';
 import { requestServerManagement, ServerManagementError } from '@/services/analysis/server-management-service';
 import { deferred } from '../fixtures/helpers/deferred';
@@ -23,8 +23,8 @@ beforeEach(() => {
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
     appChange = listener; return { remove: jest.fn() };
   });
-  jest.mocked(fetchAgentHealth).mockReset().mockResolvedValue({ resources: null });
-  load.mockReset().mockResolvedValue('stopped'); health.mockReset().mockResolvedValue(true);
+  jest.mocked(fetchAgentHealth).mockReset().mockResolvedValue({ version: null, resources: null });
+  load.mockReset().mockResolvedValue('stopped'); health.mockReset().mockResolvedValue({ apiReady: true, version: 'v1.4.2' });
 });
 afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
 it('waits for a session and does not call management when signed out', async () => {
@@ -37,7 +37,7 @@ it('starts once, polls pending then running until health passes, then stops poll
   load.mockResolvedValueOnce('pending').mockResolvedValue('running');
   await act(async () => { void hook.result.current.changeState('start'); void hook.result.current.changeState('start'); });
   expect(load.mock.calls.filter(c => c[0] === 'start')).toHaveLength(1);
-  health.mockResolvedValueOnce(false).mockResolvedValue(true);
+  health.mockResolvedValueOnce({ apiReady: false, version: null }).mockResolvedValue({ apiReady: true, version: 'v1.4.2' });
   await act(async () => jest.advanceTimersByTime(5000));
   expect(hook.result.current.apiReady).toBe(false);
   await act(async () => jest.advanceTimersByTime(5000));
@@ -165,4 +165,50 @@ it('starts a fresh bounded readiness window when a healthy API later becomes unr
   expect(hook.result.current.error).toBeNull();
   await act(async () => jest.advanceTimersByTime(5000));
   expect(fetchAgentHealth).toHaveBeenCalledTimes(3);
+});
+
+it('shares startup with the menu and refreshes stale results without clearing the badge', async () => {
+  mockFocused = false;
+  const pending = deferred<'running'>();
+  load.mockReturnValueOnce(pending.promise);
+  const hook = renderHook(() => useServerManagement(), { wrapper: ServerManagementProvider });
+  expect(load).toHaveBeenCalledTimes(1);
+  mockFocused = true;
+  await act(async () => hook.rerender(undefined));
+  await act(async () => pending.resolve('running'));
+  expect(health).toHaveBeenCalledTimes(1);
+  expect(hook.result.current.apiReady).toBe(true);
+  mockFocused = false;
+  hook.rerender(undefined);
+  await act(async () => jest.advanceTimersByTime(60_000));
+  expect(load).toHaveBeenCalledTimes(1);
+  const next = deferred<'stopped'>();
+  load.mockReturnValueOnce(next.promise);
+  mockFocused = true;
+  hook.rerender(undefined);
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(hook.result.current.apiReady).toBe(true);
+  await act(async () => next.resolve('stopped'));
+  expect(hook.result.current.state).toBe('stopped');
+  expect(fetchAgentHealth).not.toHaveBeenCalled();
+});
+
+it('uses the last detail check for menu and schedules Agent from its completion', async () => {
+  load.mockResolvedValue('running');
+  const hook = renderHook((mode: string) => useServerManagement(mode === 'detail', mode === 'agent', mode === 'agent'),
+    { wrapper: ServerManagementProvider, initialProps: 'menu' });
+  await act(async () => {});
+  await act(async () => hook.rerender('detail'));
+  await act(async () => jest.advanceTimersByTime(12_000));
+  expect(fetchAgentHealth).toHaveBeenCalledTimes(2);
+  await act(async () => hook.rerender('menu'));
+  expect(hook.result.current.report).toBeNull();
+  expect(hook.result.current.apiReady).toBe(true);
+  await act(async () => jest.advanceTimersByTime(20_000));
+  await act(async () => hook.rerender('agent'));
+  await act(async () => jest.advanceTimersByTime(39_999));
+  expect(load).toHaveBeenCalledTimes(3);
+  await act(async () => jest.advanceTimersByTime(1));
+  expect(load).toHaveBeenCalledTimes(4);
+  expect(health).toHaveBeenCalledTimes(2);
 });

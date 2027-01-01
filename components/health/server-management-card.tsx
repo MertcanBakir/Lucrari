@@ -71,6 +71,13 @@ export function ServerManagementCard({ server }: { server: ReturnType<typeof use
         </View>
       </View>
 
+      {ready && server.version && (
+        <View style={styles.versionRow}>
+          <Text style={[styles.metricLabel, { color: theme.textSecondary }]}>FinBotAgents sürümü</Text>
+          <Text selectable style={[styles.versionValue, { color: theme.text }]}>{server.version}</Text>
+        </View>
+      )}
+
       {(server.error || server.apiMessage) && <View style={[styles.error, { backgroundColor: theme.warningBg, borderColor: theme.warningBorder }]}>
         <IconSymbol name="exclamationmark.triangle.fill" size={18} color={theme.warning} />
         <Text accessibilityRole="alert" style={[styles.errorText, { color: theme.text }]}>{server.error ?? server.apiMessage}</Text>
@@ -103,6 +110,8 @@ export function ServerManagementCard({ server }: { server: ReturnType<typeof use
   );
 }
 const styles = StyleSheet.create({
+  versionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
+  versionValue: { fontSize: 14, fontWeight: '700' },
   card: { padding: 20, borderRadius: 22, borderWidth: 1, gap: 20 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   serverIcon: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },

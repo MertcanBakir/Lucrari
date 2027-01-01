@@ -1,6 +1,7 @@
+import { logger } from '@/utils/logger';
 import { useNetworkStatus } from '@/context/network-context';
 import { useIsFocused } from '@react-navigation/native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, createElement, useContext, useLayoutEffect, type PropsWithChildren, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useAuth } from '@/context/auth-context';
 import { checkAnalysisHealth, fetchAgentHealth, isAnalysisApiError } from '@/services/analysis/analysis-service';
@@ -11,14 +12,64 @@ export const SERVER_TRANSITION_TIMEOUT_MS = 5 * 60_000;
 const POLL_MS = 5_000;
 const RUNNING_POLL_MS = 60_000;
 export type ApiHealthState = 'checking' | 'online' | 'unreachable' | 'forbidden' | 'unauthorized' | 'error';
-type Snapshot = { userId: string; state: ServerState | null; apiReady: boolean; error: string | null; denied: boolean;
+type Snapshot = { version: string | null; userId: string; state: ServerState | null; apiReady: boolean; error: string | null; denied: boolean;
   managementErrorStatus: number | null; report: AgentHealthReport | null; healthStatus: ApiHealthState; apiMessage: string | null; checkedAt: Date | null };
-const emptyHealth = { managementErrorStatus: null, report: null, healthStatus: 'checking' as ApiHealthState, apiMessage: null, checkedAt: null };
+const emptyHealth = { version: null, managementErrorStatus: null, report: null, healthStatus: 'checking' as ApiHealthState, apiMessage: null, checkedAt: null };
+
+type Mode = 'idle' | 'menu' | 'agent' | 'detail' | 'fallback';
+type Controller = ReturnType<typeof useController>;
+const ServerContext = createContext<{
+  server: Controller;
+  setMode: React.Dispatch<React.SetStateAction<Mode>>;
+} | null>(null);
+
+export function ServerManagementProvider({ children }: PropsWithChildren) {
+  const [mode, setMode] = useState<Mode>('idle');
+  const server = useController(mode, true);
+  return createElement(ServerContext.Provider, { value: { server, setMode } }, children);
+}
 
 export function useServerManagement(monitor = false, allowPublicHealthFallback = false, pollRunning = false) {
+  const shared = useContext(ServerContext);
+  const focused = useIsFocused();
+  const mode = monitor ? 'detail' : pollRunning ? 'agent' : allowPublicHealthFallback ? 'fallback' : 'menu';
+  const setMode = shared?.setMode;
+  useLayoutEffect(() => {
+    if (!focused || !setMode) return;
+    setMode(mode);
+    return () => setMode(previous => previous === mode ? 'idle' : previous);
+  }, [focused, mode, setMode]);
+  const local = useController(mode, !shared && focused, !!shared);
+  const server = shared?.server ?? local;
+  const { changeState: applyAction } = server;
+  const canAct = useRef(false);
+  useLayoutEffect(() => {
+    canAct.current = focused;
+    return () => { canAct.current = false; };
+  }, [focused]);
+  const changeState = useCallback((action: 'start' | 'stop') => {
+    if (canAct.current) return applyAction(action);
+  }, [applyAction]);
+  return { ...server, changeState, report: monitor && focused ? server.report : null };
+}
+
+async function timed<T>(endpoint: string, operation: () => Promise<T>) {
+  const start = Date.now();
+  try {
+    return await operation();
+  } finally {
+    if (__DEV__) logger.debug('Agent', 'health.duration', {
+      message: 'Agent request duration', context: { endpoint, durationMs: Date.now() - start },
+    });
+  }
+}
+
+function useController(mode: Mode, focused: boolean, disabled = false) {
+  const monitor = mode === 'detail';
+  const currentMode = useRef(mode);
+  currentMode.current = mode;
   const { userId, isAuthReady } = useAuth();
   const { isOffline } = useNetworkStatus();
-  const focused = useIsFocused();
   const [active, setActive] = useState(AppState.currentState === 'active');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
@@ -30,34 +81,39 @@ export function useServerManagement(monitor = false, allowPublicHealthFallback =
   const visible = snapshot?.userId === userId ? snapshot : null;
 
   useEffect(() => {
+    if (disabled) return;
     const subscription = AppState.addEventListener('change', state => setActive(state === 'active'));
     return () => subscription.remove();
-  }, []);
+  }, [disabled]);
 
   const request = useCallback(async (action: ServerAction = 'status') => {
     if (isOffline || !userId || !isAuthReady || !focused || !active || lifecycle.current.userId !== userId || !lifecycle.current.enabled || current.current) return;
     if (timer.current) clearTimeout(timer.current);
     const controller = new AbortController();
     current.current = controller;
+    const probe = () => timed('/healthz', () => checkAnalysisHealth(controller.signal));
+    const fallback = () => probe().catch(() => ({ apiReady: false, version: null }));
     setBusy(true);
     try {
-      const state = await requestServerManagement(action, userId, controller.signal);
+      const state = await timed(action, () => requestServerManagement(action, userId, controller.signal));
       if (controller.signal.aborted) return;
       // EC2 truth gates every health request; health failures never change EC2 state.
       setSnapshot(previous => previous?.userId === userId && previous.state === 'running' && state === 'running'
         ? { ...previous, error: null, denied: false, managementErrorStatus: null }
         : { userId, state, apiReady: false, error: null, denied: false, ...emptyHealth });
       let apiReady = false;
+      let version: string | null = null;
       let report: AgentHealthReport | null = null;
       let healthStatus: ApiHealthState = 'checking';
       let apiMessage: string | null = null;
       if (state === 'running') {
         try {
           if (monitor) {
-            report = await fetchAgentHealth(userId, controller.signal);
+            report = await timed('/healthz resources', () => fetchAgentHealth(userId, controller.signal));
             apiReady = true;
+            version = report.version;
           } else {
-            apiReady = await checkAnalysisHealth(controller.signal);
+            ({ apiReady, version } = await probe());
           }
           healthStatus = apiReady ? 'online' : 'unreachable';
         } catch (error) {
@@ -66,7 +122,7 @@ export function useServerManagement(monitor = false, allowPublicHealthFallback =
             : 'unreachable';
           // Resource permissions do not determine public API availability.
           if (monitor && !controller.signal.aborted && (healthStatus === 'forbidden' || healthStatus === 'unauthorized')) {
-            apiReady = await checkAnalysisHealth(controller.signal).catch(() => false);
+            ({ apiReady, version } = await fallback());
           }
         }
         if (!apiReady) apiMessage = 'API’ye henüz ulaşılamıyor';
@@ -76,21 +132,16 @@ export function useServerManagement(monitor = false, allowPublicHealthFallback =
       if (transitioning && deadline.current === 0) deadline.current = Date.now() + SERVER_TRANSITION_TIMEOUT_MS;
       if (!transitioning) deadline.current = 0;
       const expired = transitioning && Date.now() >= deadline.current;
-      setSnapshot({ userId, state, apiReady, report, managementErrorStatus: null, healthStatus, apiMessage, checkedAt: new Date(), denied: false,
+      setSnapshot({ userId, state, apiReady, version, report, managementErrorStatus: null, healthStatus, apiMessage, checkedAt: new Date(), denied: false,
         error: expired ? 'Geçiş henüz tamamlanmadı. Durumu yeniden kontrol edin.' : null });
-      if (transitioning && !expired) {
-        timer.current = setTimeout(() => { void request('status'); }, POLL_MS);
-      } else if ((monitor || pollRunning) && state === 'running' && apiReady) {
-        timer.current = setTimeout(() => { void request('status'); }, monitor ? 12_000 : RUNNING_POLL_MS);
-      }
     } catch (error) {
       if (controller.signal.aborted) return;
       const denied = error instanceof ServerManagementError && error.status === 403;
-      if (denied && allowPublicHealthFallback) {
-        const apiReady = await checkAnalysisHealth(controller.signal).catch(() => false);
+      if (denied && (currentMode.current === 'agent' || currentMode.current === 'fallback')) {
+        const { apiReady, version } = await fallback();
         if (controller.signal.aborted) return;
         setSnapshot({
-          userId, state: null, apiReady, denied: true, error: null,
+          userId, state: null, apiReady, version, denied: true, error: null,
           managementErrorStatus: 403, report: null,
           healthStatus: apiReady ? 'online' : 'unreachable',
           apiMessage: apiReady ? null : 'API’ye henüz ulaşılamıyor',
@@ -107,7 +158,7 @@ export function useServerManagement(monitor = false, allowPublicHealthFallback =
     } finally {
       if (current.current === controller) { current.current = null; setBusy(false); }
     }
-  }, [userId, isAuthReady, focused, active, monitor, allowPublicHealthFallback, pollRunning, isOffline]);
+  }, [userId, isAuthReady, focused, active, monitor, isOffline]);
 
   const refresh = useCallback(() => {
     deadline.current = Date.now() + SERVER_TRANSITION_TIMEOUT_MS;
@@ -119,31 +170,60 @@ export function useServerManagement(monitor = false, allowPublicHealthFallback =
     if (current.current || !visible || visible.denied || visible.error ||
         (action === 'start' ? visible.state !== 'stopped' : visible.state !== 'running')) return;
     deadline.current = Date.now() + SERVER_TRANSITION_TIMEOUT_MS;
+    // Leaving detail can cancel the response after the server accepted the action.
+    setSnapshot(previous => previous ? { ...previous, checkedAt: null, report: null } : null);
     return request(action);
   }, [request, visible]);
 
+  const wasEnabled = useRef(false);
+  const latest = useRef(visible);
+  latest.current = visible;
+  const enabled = focused && active && isAuthReady && !!userId && !isOffline;
+
+  // Public checks survive navigation between startup, menu and Agent.
+  // Resource requests belong exclusively to the focused detail screen.
   useEffect(() => {
-    setSnapshot(previous => previous?.userId === userId ? previous : null);
+    setSnapshot(previous => {
+      if (!isAuthReady || previous?.userId !== userId) return null;
+      return previous?.report ? { ...previous, report: null } : previous;
+    });
     setBusy(false);
-    void refresh();
     return () => {
-      if (timer.current) clearTimeout(timer.current);
       current.current?.abort();
       current.current = null;
+      deadline.current = 0;
     };
-  }, [refresh, userId]);
+  }, [request, userId, isAuthReady]);
 
   useEffect(() => {
-    if (focused && active) return;
-    setSnapshot(previous => previous ? {
-      ...previous, apiReady: false, report: null, healthStatus: 'checking',
-    } : null);
-  }, [focused, active]);
+    const resumed = !wasEnabled.current;
+    wasEnabled.current = enabled;
+    if (!enabled || current.current) return;
+    const last = latest.current;
+    const age = last?.checkedAt ? Date.now() - last.checkedAt.getTime() : Infinity;
+    const stable = last?.state === 'stopped' || (last?.state === 'running' && last.apiReady && last.healthStatus === 'online');
+    if (resumed || monitor || !stable || last?.error || age >= RUNNING_POLL_MS || age < 0) {
+      if (mode !== 'idle' || !last) void refresh();
+    }
+  }, [enabled, mode, monitor, refresh]);
+
+  useEffect(() => {
+    if (!enabled || busy || current.current || !visible?.checkedAt || visible.error || mode === 'idle') return;
+    const transitioning = visible.state === 'pending' || visible.state === 'stopping' ||
+      (visible.state === 'running' && !visible.apiReady);
+    const interval = transitioning ? POLL_MS : visible.state !== 'running' ? null
+      : monitor ? 12_000 : mode === 'agent' ? RUNNING_POLL_MS : null;
+    if (interval === null) return;
+    const elapsed = Math.max(0, Date.now() - visible.checkedAt.getTime());
+    timer.current = setTimeout(() => { void request(); }, Math.max(0, interval - elapsed));
+    return () => { if (timer.current) clearTimeout(timer.current); };
+  }, [enabled, busy, visible, mode, monitor, request]);
 
   return { state: visible?.state ?? null, apiReady: visible?.apiReady ?? false,
     error: visible?.error ?? null, denied: visible?.denied ?? false,
     managementErrorStatus: visible?.managementErrorStatus ?? null,
-    report: visible?.report ?? null, healthStatus: visible?.healthStatus ?? 'checking',
+    version: enabled && visible?.apiReady ? visible.version : null,
+    report: enabled && monitor ? visible?.report ?? null : null, healthStatus: visible?.healthStatus ?? 'checking',
     apiMessage: visible?.apiMessage ?? null, checkedAt: visible?.checkedAt ?? null,
     hasSession: !!userId && isAuthReady, busy, refresh, changeState };
 }

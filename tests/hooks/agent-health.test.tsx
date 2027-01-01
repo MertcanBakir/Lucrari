@@ -38,7 +38,7 @@ beforeEach(() => {
   });
   jest.mocked(useAuth).mockReturnValue({ userId: 'owner', isAuthReady: true } as ReturnType<typeof useAuth>);
   jest.mocked(requestServerManagement).mockReset().mockResolvedValue('running');
-  jest.mocked(checkAnalysisHealth).mockReset().mockResolvedValue(true);
+  jest.mocked(checkAnalysisHealth).mockReset().mockResolvedValue({ apiReady: true, version: 'v1.4.2' });
   load.mockReset().mockResolvedValue(report);
 });
 
@@ -72,7 +72,7 @@ it('discards another account pending response', async () => {
   jest.mocked(useAuth).mockReturnValue({ userId: 'other', isAuthReady: true } as ReturnType<typeof useAuth>);
   await act(async () => hook.rerender(undefined));
   expect(firstSignal?.aborted).toBe(true);
-  await act(async () => pending.resolve({ resources: null }));
+  await act(async () => pending.resolve({ version: null, resources: null }));
   expect(hook.result.current.report).toBe(report);
 });
 

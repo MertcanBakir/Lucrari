@@ -170,3 +170,27 @@ it.each(['Kapanış Öncesi', 'Kapanış Sonrası'])('shows %s only in earnings 
   fireEvent.press(screen.getByText(earnings.title));
   expect(await screen.findByText(timeLabel)).toBeOnTheScreen();
 });
+
+it('hides the whole date when counters need the space and restores it after resizing', () => {
+  render(<DayEventsList selectedDate={selectedDate} events={[{ ...earnings, isInPortfolio: true, isInWatchlist: true }]} />);
+  const measure = (id: string, width: number) =>
+    fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { width } } });
+  measure('day-events-header', 340);
+  measure('day-events-date', 190);
+  measure('portfolio-count', 108);
+  measure('watch-count', 84);
+  measure('event-count', 56);
+  expect(screen.getByTestId('day-events-counts')).toHaveStyle({ width: '100%', justifyContent: 'flex-end' });
+  expect(screen.getByTestId('day-events-date')).toHaveStyle({ position: 'absolute' });
+  expect(screen.getByTestId('day-events-date')).not.toBeVisible();
+  for (const label of ['1 Portföyümde', '1 İzlemede', '1 Olay']) {
+    expect(screen.getByText(label)).toBeVisible();
+  }
+  measure('day-events-header', 450);
+  expect(screen.getByTestId('day-events-counts')).toHaveStyle({ justifyContent: 'flex-end' });
+  expect(screen.getByTestId('day-events-date')).toBeVisible();
+  measure('day-events-date', 200);
+  expect(screen.getByTestId('day-events-date')).not.toBeVisible();
+  measure('portfolio-count', 96);
+  expect(screen.getByTestId('day-events-date')).toBeVisible();
+});

@@ -696,14 +696,14 @@ describe('FinBot Analysis frontend contract', () => {
       const url = String(input);
       const headers = new Headers(init?.headers);
       calls.push({ url, authorization: headers.get('authorization') });
-      if (url.endsWith('/healthz')) return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+      if (url.endsWith('/healthz')) return new Response(JSON.stringify({ status: 'ok', finbotagents_version: 'v1.4.2' }), { status: 200 });
       return new Response(JSON.stringify({
         providers: [{ provider: 'chatgpt', models: ['gpt-6.1-sol', 'gpt-6-astra'], auth_type: 'personal_chatgpt' }],
         unavailable: {},
       }), { status: 200 });
     }) as typeof fetch;
 
-    assert.equal(await checkAnalysisHealth(), true);
+    assert.deepEqual(await checkAnalysisHealth(), { apiReady: true, version: 'v1.4.2' });
     await fetchAnalysisProviders({ userId: 'user-1' });
     assert.equal(calls[0].authorization, null);
     assert.equal(calls[1].authorization, `Bearer ${ACCESS_TOKEN}`);

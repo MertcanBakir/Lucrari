@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useWindowDimensions, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 import { useAppTheme } from '@/context/theme-context';
@@ -42,7 +42,8 @@ function InlineMarkdown({ text, color, linkColor }: { text: string; color: strin
 export function SafeMarkdown({ source }: { source: string }) {
   const { colorScheme } = useAppTheme();
   const theme = Colors[colorScheme === 'dark' ? 'dark' : 'light'];
-  const blocks = tokenizeMarkdown(source);
+  const { fontScale } = useWindowDimensions();
+  const blocks = React.useMemo(() => tokenizeMarkdown(source), [source]);
 
   return (
     <View style={styles.container}>
@@ -51,13 +52,29 @@ export function SafeMarkdown({ source }: { source: string }) {
           return <View key={index} style={[styles.divider, { backgroundColor: theme.borderSubtle }]} />;
         }
         if (block.type === 'table') {
+          const columns = block.headers.map((header, column) => {
+            let length = header.length;
+            let numeric = false;
+            let mixed = false;
+            for (const row of block.rows) {
+              const value = row[column].replace(/\*\*/g, '').trim();
+              length = Math.max(length, value.length);
+              if (!value || /^[—–-]$/.test(value)) continue;
+              if (/^[+−–(₺$€£%\s-]*\d[\d.,\s]*(?:[KMBT]|USD|EUR|TRY|TL|x)?[%₺$€£)]*$/i.test(value)) numeric = true;
+              else mixed = true;
+            }
+            return {
+              width: Math.min(224, Math.max(84, length * 8 + 24)) * Math.max(1, fontScale),
+              textAlign: numeric && !mixed ? 'right' as const : block.alignments[column],
+            };
+          });
           return (
             <ScrollView key={index} horizontal accessibilityLabel="Tablo, yatay kaydırılabilir" style={[styles.table, { borderColor: theme.borderSubtle }]}>
               <View>
                 {[block.headers, ...block.rows].map((row, rowIndex) => (
-                  <View key={rowIndex} style={[styles.tableRow, { borderColor: theme.borderSubtle }, rowIndex === 0 && { backgroundColor: theme.backgroundSecondary }]}>
+                  <View key={rowIndex} style={[styles.tableRow, { borderColor: theme.borderSubtle }, { backgroundColor: rowIndex === 0 ? theme.tintMuted : rowIndex % 2 ? theme.surface : theme.backgroundSecondary }]}>
                     {row.map((cell, cellIndex) => (
-                      <Text key={cellIndex} style={[styles.tableCell, { textAlign: block.alignments[cellIndex], color: theme.text }, rowIndex === 0 && styles.bold]}>
+                      <Text key={cellIndex} style={[styles.tableCell, columns[cellIndex], { color: theme.text }, rowIndex === 0 && styles.bold]}>
                         <InlineMarkdown text={cell} color={theme.text} linkColor={theme.tint} />
                       </Text>
                     ))}
@@ -74,6 +91,7 @@ export function SafeMarkdown({ source }: { source: string }) {
               accessibilityRole="header"
               style={[
                 styles.heading,
+                index > 0 && styles.headingSpace,
                 { color: theme.text, fontSize: Math.max(16, 23 - block.level * 1.5) },
               ]}
             >
@@ -120,8 +138,9 @@ export function SafeMarkdown({ source }: { source: string }) {
 }
 
 const styles = StyleSheet.create({
-  container: { gap: 10 },
-  heading: { fontWeight: '800', lineHeight: 26, marginTop: 4 },
+  container: { gap: 14 },
+  heading: { fontWeight: '800', lineHeight: 26 },
+  headingSpace: { marginTop: 10 },
   body: { fontSize: 15, lineHeight: 23 },
   bold: { fontWeight: '800' },
   inlineCode: { fontFamily: 'monospace', fontSize: 14 },
@@ -135,5 +154,5 @@ const styles = StyleSheet.create({
   divider: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
   table: { borderWidth: 1, borderRadius: 10 },
   tableRow: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
-  tableCell: { width: 150, padding: 10, fontSize: 13, lineHeight: 19 },
+  tableCell: { padding: 10, fontSize: 13, lineHeight: 19, fontVariant: ['tabular-nums'] },
 });

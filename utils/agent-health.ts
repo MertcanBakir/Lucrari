@@ -15,11 +15,19 @@ function status(value: number | null, warning: number, critical: number): Resour
   return 'ok';
 }
 
+export function normalizePublicHealth(raw: unknown) {
+  const payload = record(raw);
+  const apiReady = payload.status === 'ok';
+  const value = payload.finbotagents_version;
+  return { apiReady, version: apiReady && typeof value === 'string' ? value.trim() || null : null };
+}
+
 export function normalizeAgentHealth(raw: unknown): AgentHealthReport {
   const payload = record(raw);
-  if (payload.status !== 'ok') throw new Error('Agent servisi beklenen sağlık yanıtını döndürmedi.');
+  const { apiReady, version } = normalizePublicHealth(payload);
+  if (!apiReady) throw new Error('Agent servisi beklenen sağlık yanıtını döndürmedi.');
   const resources = record(payload.resources);
-  if (resources.scope !== 'host' && resources.scope !== 'system') return { resources: null };
+  if (resources.scope !== 'host' && resources.scope !== 'system') return { version, resources: null };
   const cpu = record(resources.cpu);
   const memory = record(resources.memory);
   const cpuPercent = number(cpu.used_percent, 100);
@@ -29,6 +37,7 @@ export function normalizeAgentHealth(raw: unknown): AgentHealthReport {
   const states = [cpuStatus, memoryStatus];
   const overall = (['critical', 'warning', 'unknown', 'ok'] as const).find((item) => states.includes(item))!;
   return {
+    version,
     resources: {
       scope: resources.scope,
       sampledAt: isValidIsoTimestampWithTimezone(resources.sampled_at) ? resources.sampled_at : null,

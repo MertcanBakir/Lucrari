@@ -12,7 +12,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AnalysisHistoryCard } from '@/components/analysis/analysis-history-card';
-import { AnalysisProvenance } from '@/components/analysis/analysis-provenance';
 import { AnalysisStatisticsView } from '@/components/analysis/analysis-statistics';
 import { SafeMarkdown } from '@/components/analysis/safe-markdown';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -30,6 +29,28 @@ import {
 import { createScopedLogger } from '@/utils/logger';
 
 const log = createScopedLogger('AnalysisDetailModal');
+
+type SectionAccent = 'info' | 'positive' | 'negative' | 'warning' | 'tint' | 'textSecondary';
+const sectionIcons = new Map<string, [React.ComponentProps<typeof IconSymbol>['name'], SectionAccent]>([
+  ['executive_summary', ['doc.text.fill', 'info']],
+  ['technical', ['chart.line.uptrend.xyaxis', 'positive']],
+  ['market', ['chart.line.uptrend.xyaxis', 'positive']],
+  ['macro', ['globe', 'tint']],
+  ['fundamentals', ['chart.bar.fill', 'info']],
+  ['news', ['newspaper.fill', 'warning']],
+  ['sentiment', ['bubble.left.and.bubble.right.fill', 'tint']],
+  ['bull', ['arrow.up.right', 'positive']],
+  ['bear', ['arrow.down.right', 'negative']],
+  ['research', ['scalemass.fill', 'tint']],
+  ['research_manager', ['scalemass.fill', 'tint']],
+  ['investment_debate', ['scalemass.fill', 'tint']],
+  ['trade_plan', ['checklist', 'info']],
+  ['risk', ['shield.fill', 'warning']],
+  ['final_assessment', ['target', 'tint']],
+  ['final_trade_decision', ['target', 'tint']],
+  ['report_agent_statistics', ['chart.pie.fill', 'info']],
+  ['disclaimer', ['exclamationmark.triangle.fill', 'warning']],
+]);
 
 interface AnalysisDetailModalProps {
   analysis: AnalysisRecord | null;
@@ -76,7 +97,7 @@ export function AnalysisDetailModal({
   const isSuccess = analysis ? isAnalysisSuccessful(analysis) : false;
   const configSummary = useMemo(() => {
     if (!report) return null;
-    return `${report.effectiveConfig.quick.model} · ${report.effectiveConfig.deep.model}`;
+    return `Hızlı: ${report.effectiveConfig.quick.model} · Derin: ${report.effectiveConfig.deep.model}`;
   }, [report]);
 
   const toggleSection = (section: AnalysisReportSection) => {
@@ -96,6 +117,9 @@ export function AnalysisDetailModal({
 
   const renderSection = ({ item }: { item: AnalysisReportSection }) => {
     const isDisclaimer = item.code === 'disclaimer';
+    const final = item.code === 'final_assessment' || item.code === 'final_trade_decision';
+    const [icon, tone] = sectionIcons.get(item.code) ?? ['list.bullet', 'textSecondary'] as const;
+    const accent = theme[tone];
     const isOpen = isDisclaimer || openCodes.has(item.code);
     const parts = Object.entries(item.parts);
     const hasContent = item.contentMarkdown !== null || parts.length > 0 || (item.code === 'report_agent_statistics' && Boolean(report?.statistics));
@@ -104,8 +128,9 @@ export function AnalysisDetailModal({
         style={[
           styles.sectionCard,
           {
-            backgroundColor: isDisclaimer ? theme.warningBg : theme.surface,
+            backgroundColor: isDisclaimer ? theme.warningBg : final ? theme.tintMuted : theme.surface,
             borderColor: isDisclaimer ? theme.warningBorder : theme.borderSubtle,
+            ...(final ? { borderLeftWidth: 3, borderLeftColor: accent } : {}),
           },
         ]}
       >
@@ -117,11 +142,9 @@ export function AnalysisDetailModal({
           style={styles.sectionHeader}
         >
           <View style={styles.sectionTitleRow}>
-            <IconSymbol
-              name={isDisclaimer ? 'exclamationmark.triangle.fill' : 'sparkles'}
-              size={18}
-              color={isDisclaimer ? theme.warning : theme.tint}
-            />
+            <View style={[styles.sectionIcon, { backgroundColor: accent + '1A' }]}>
+              <IconSymbol name={icon} size={18} color={accent} />
+            </View>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>{item.title}</Text>
             {!hasContent && (
               <View style={[styles.unavailableBadge, { backgroundColor: theme.backgroundSecondary }]}>
@@ -140,17 +163,14 @@ export function AnalysisDetailModal({
         {isOpen && (
           <View style={[styles.sectionBody, { borderTopColor: theme.borderSubtle }]}>
             {item.code === 'report_agent_statistics' && report?.statistics && <AnalysisStatisticsView key={analysisId} statistics={report.statistics} />}
-            {item.contentMarkdown && (item.code === 'provenance'
-              ? <AnalysisProvenance source={item.contentMarkdown} showRisk={hasRiskContent} />
-              : <SafeMarkdown source={item.contentMarkdown} />)}
+            {item.contentMarkdown && <SafeMarkdown source={item.contentMarkdown} />}
 
             {parts.map(([partCode, partContent]) => (
               <View
                 key={partCode}
-                style={[styles.partCard, { backgroundColor: theme.backgroundSecondary, borderColor: theme.borderSubtle }]}
+                style={[styles.partCard, { borderColor: theme.borderSubtle }]}
               >
                 <View style={styles.partHeader}>
-                  <IconSymbol name="chevron.left.forwardslash.chevron.right" size={16} color={theme.tint} />
                   <Text style={[styles.partTitle, { color: theme.text }]}>
                     {formatAnalysisPartTitle(partCode)}
                   </Text>
@@ -195,20 +215,6 @@ export function AnalysisDetailModal({
           ListHeaderComponent={
             <View style={styles.headerContent}>
               <AnalysisHistoryCard item={analysis} />
-              {analysis.models && (
-                <View style={[styles.notice, { backgroundColor: theme.surface, borderColor: theme.borderSubtle }]}>
-                  <View style={styles.noticeCopy}>
-                    <Text style={[styles.noticeTitle, { color: theme.text }]}>Analizde seçilen modeller</Text>
-                    <Text style={[styles.noticeText, { color: theme.textSecondary }]}>
-                      Hızlı · {analysis.models.quick.provider} · {analysis.models.quick.model}
-                    </Text>
-                    <Text style={[styles.noticeText, { color: theme.textSecondary }]}>
-                      Derin · {analysis.models.deep.provider} · {analysis.models.deep.model}
-                    </Text>
-                  </View>
-                </View>
-              )}
-
               {isActive && (
                 <View style={[styles.notice, { backgroundColor: theme.infoBg, borderColor: theme.infoBorder }]}>
                   <ActivityIndicator color={theme.info} />
@@ -298,11 +304,12 @@ const styles = StyleSheet.create({
   sectionCard: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
   sectionHeader: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
   sectionTitleRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  sectionIcon: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   sectionTitle: { flex: 1, fontSize: 15, fontWeight: '800' },
   unavailableBadge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
   unavailableBadgeText: { fontSize: 10.5, fontWeight: '700' },
-  sectionBody: { borderTopWidth: StyleSheet.hairlineWidth, padding: 14, gap: 14 },
-  partCard: { borderWidth: 1, borderRadius: 13, padding: 13, gap: 11 },
+  sectionBody: { borderTopWidth: StyleSheet.hairlineWidth, padding: 16, gap: 16 },
+  partCard: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 14, gap: 10 },
   partHeader: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   partTitle: { flex: 1, fontSize: 13.5, fontWeight: '800' },
   unavailableContent: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 2 },

@@ -1,4 +1,4 @@
-import { normalizeAnalysisReport, reportSectionsForDisplay } from '@/utils/analysis';
+import { createLocalAnalysisDate, normalizeAnalysisReport, reportSectionsForDisplay } from '@/utils/analysis';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { AnalysisAccountModal } from '@/components/analysis/analysis-account-modal';
@@ -113,16 +113,11 @@ it('validates the analysis inputs and submits the selected model and horizon', a
   fireEvent.press(screen.getByRole('button', { name: 'Makro Analist' }));
   expect(screen.queryByText('Sosyal')).toBeNull();
   fireEvent.changeText(screen.getByPlaceholderText('AAPL'), ' aapl ');
-  fireEvent.changeText(screen.getByPlaceholderText('YYYY-AA-GG'), '2026-02-31');
-  fireEvent.press(screen.getByRole('button', { name: 'Analizi Başlat' }));
-  expect(screen.getByText(/YYYY-AA-GG biçiminde/)).toBeOnTheScreen();
-  fireEvent.changeText(screen.getByPlaceholderText('YYYY-AA-GG'), '2099-01-01');
-  fireEvent.press(screen.getByRole('button', { name: 'Analizi Başlat' }));
-  expect(screen.getByText(/Gelecek bir tarih/)).toBeOnTheScreen();
-  fireEvent.changeText(screen.getByPlaceholderText('YYYY-AA-GG'), '2020-01-01');
+  expect(screen.queryByPlaceholderText('YYYY-AA-GG')).toBeNull();
+  expect(screen.queryByText('ANALİZ TARİHİ')).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: 'Analizi Başlat' }));
   await waitFor(() => expect(start).toHaveBeenCalledWith(expect.objectContaining({
-    ticker: 'AAPL', authType: 'personal_chatgpt', analysisHorizon: 'short_1m',
+    ticker: 'AAPL', analysisDate: createLocalAnalysisDate(), authType: 'personal_chatgpt', analysisHorizon: 'short_1m',
     analysts: expect.arrayContaining(['market', 'macro', 'news', 'fundamentals']),
   })));
   expect(start.mock.calls[0][0].analysts).toHaveLength(4);
@@ -227,8 +222,14 @@ it.each([
     upstream_version: '0.7.0',
   });
   expect(normalized).not.toBeNull();
-  render(<AnalysisDetailModal analysis={analysis} report={normalized} isLoading={false}
+  render(<AnalysisDetailModal analysis={{ ...analysis, models: {
+    quick: { provider: 'chatgpt', model: 'selected-quick' },
+    deep: { provider: 'chatgpt', model: 'selected-deep' },
+  } }} report={normalized} isLoading={false}
     error={null} onClose={jest.fn()} onRefresh={jest.fn()} />);
+  expect(screen.queryByText('Analizde seçilen modeller')).toBeNull();
+  expect(screen.getByText('Modeller: Hızlı: quick-model · Derin: deep-model')).toBeOnTheScreen();
+  expect(screen.getByText('TradingAgents: 0.7.0')).toBeOnTheScreen();
   expect(screen.getByText('Yatırım tavsiyesi değildir.')).toBeOnTheScreen();
   if (version === 'current') {
     fireEvent.press(screen.getByLabelText('Makro Analist bölümünü genişlet'));
@@ -245,7 +246,7 @@ it.each([
   }
 });
 
-it('keeps report order, hides empty risk, and renders structured statistics before sources', () => {
+it('keeps report order, hides empty risk, and renders structured statistics before the disclaimer', () => {
   const sections = [
     { code: 'technical', title: 'Teknik', contentMarkdown: 'Teknik içerik', parts: {} },
     { code: 'fundamentals', title: 'Temel', contentMarkdown: 'Temel içerik', parts: {} },
@@ -253,24 +254,23 @@ it('keeps report order, hides empty risk, and renders structured statistics befo
     { code: 'bear', title: 'Bear', contentMarkdown: 'Bear içeriği', parts: {} },
     { code: 'risk', title: 'Risk', contentMarkdown: null, parts: {} },
     { code: 'final_assessment', title: 'Nihai', contentMarkdown: 'Karar\n\n#### Agent Çalışma İstatistikleri\n\n| Agent | Input |\n| --- | ---: |\n| Market | 1,457 |', parts: {} },
-    { code: 'provenance', title: 'Kaynaklar', contentMarkdown: JSON.stringify({ configuration: { quick: { provider: 'openai', model: 'model-a' }, risk_rounds: 1 }, data_freshness: 'not_independently_verified' }), parts: {} },
+    { code: 'provenance', title: 'Kullanılan veri ve modeller', contentMarkdown: JSON.stringify({ configuration: { quick: { provider: 'openai', model: 'model-a' }, risk_rounds: 1 }, data_freshness: 'not_independently_verified' }), parts: {} },
     { code: 'disclaimer', title: 'Uyarı', contentMarkdown: 'Uyarı içeriği', parts: {} },
   ];
   render(<AnalysisDetailModal analysis={analysis} report={{ ...report, sections, statistics }} isLoading={false} error={null} onClose={jest.fn()} />);
   const buttons = screen.getAllByRole('button').map((button) => button.props.accessibilityLabel);
   expect(buttons.filter((name) => typeof name === 'string' && /bölümünü/.test(name))).toEqual([
     'Teknik bölümünü genişlet', 'Temel bölümünü genişlet', 'Bull bölümünü genişlet', 'Bear bölümünü genişlet',
-    'Nihai bölümünü daralt', 'Agent Çalışma İstatistikleri bölümünü genişlet', 'Kaynaklar bölümünü genişlet', 'Uyarı bölümünü daralt',
+    'Nihai bölümünü daralt', 'Agent Çalışma İstatistikleri bölümünü genişlet', 'Uyarı bölümünü daralt',
   ]);
   expect(screen.queryByText(/Risk turu/)).toBeNull();
   fireEvent.press(screen.getByLabelText('Agent Çalışma İstatistikleri bölümünü genişlet'));
   expect(screen.getByText('1.457 + ?')).toBeOnTheScreen();
-  fireEvent.press(screen.getByLabelText('Kaynaklar bölümünü genişlet'));
-  expect(screen.getByText('model-a')).toBeOnTheScreen();
-  expect(screen.getByText('Bağımsız olarak doğrulanmadı')).toBeOnTheScreen();
+  expect(screen.queryByText('Kullanılan veri ve modeller')).toBeNull();
+  expect(screen.getByText('Analiz ayrıntıları')).toBeOnTheScreen();
 });
 
-it('renders historical risk content and invalid provenance without losing text', () => {
+it('renders historical risk content while hiding legacy provenance', () => {
   const sections = [
     { code: 'risk', title: 'Risk', contentMarkdown: 'Eski risk', parts: {} },
     { code: 'provenance', title: 'Kaynaklar', contentMarkdown: '{invalid json', parts: {} },
@@ -278,18 +278,18 @@ it('renders historical risk content and invalid provenance without losing text',
   ];
   render(<AnalysisDetailModal analysis={analysis} report={{ ...report, sections }} isLoading={false} error={null} onClose={jest.fn()} />);
   fireEvent.press(screen.getByLabelText('Risk bölümünü genişlet'));
-  fireEvent.press(screen.getByLabelText('Kaynaklar bölümünü genişlet'));
+  expect(screen.queryByText('Kaynaklar')).toBeNull();
   expect(screen.getByText('Eski risk')).toBeOnTheScreen();
   expect(screen.queryByText('Agent Çalışma İstatistikleri')).toBeNull();
-  expect(screen.getByText('{invalid json')).toBeOnTheScreen();
+  expect(screen.queryByText('{invalid json')).toBeNull();
   expect(screen.getByText(/Risk turu/)).toBeOnTheScreen();
 });
 
-it('places structured statistics before provenance without reordering other sections', () => {
+it('places structured statistics before the disclaimer without reordering other sections', () => {
   const section = (code: string) => ({ code, title: code, contentMarkdown: code, parts: {} });
   const original = ['technical', 'final_assessment', 'provenance', 'statistics', 'disclaimer'].map(section);
   expect(reportSectionsForDisplay(original, true).map((item) => item.code)).toEqual([
-    'technical', 'final_assessment', 'report_agent_statistics', 'provenance', 'disclaimer',
+    'technical', 'final_assessment', 'report_agent_statistics', 'disclaimer',
   ]);
   expect(original.map((item) => item.code)).toEqual(['technical', 'final_assessment', 'provenance', 'statistics', 'disclaimer']);
 });

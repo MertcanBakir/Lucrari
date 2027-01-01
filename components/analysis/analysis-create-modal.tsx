@@ -32,8 +32,6 @@ import {
 import {
   ANALYSIS_HORIZON_LABELS,
   createLocalAnalysisDate,
-  isFutureAnalysisDate,
-  isValidAnalysisDate,
   isValidAnalysisTicker,
   normalizeTicker,
   reconcileSelectedModelId,
@@ -83,7 +81,6 @@ export function AnalysisCreateModal({
   const { colorScheme } = useAppTheme();
   const theme = Colors[colorScheme === 'dark' ? 'dark' : 'light'];
   const [ticker, setTicker] = useState('');
-  const [analysisDate, setAnalysisDate] = useState(createLocalAnalysisDate());
   const [analysisHorizon, setAnalysisHorizon] = useState<AnalysisHorizon | null>(null);
   const [language, setLanguage] = useState<AnalysisLanguage>('tr');
   const [analysts, setAnalysts] = useState<AnalystCode[]>([...ANALYST_CODES]);
@@ -160,14 +157,6 @@ export function AnalysisCreateModal({
       setValidationError('Geçerli bir sembol girin (ör. AAPL).');
       return;
     }
-    if (!isValidAnalysisDate(analysisDate)) {
-      setValidationError('Analiz tarihi YYYY-AA-GG biçiminde olmalıdır.');
-      return;
-    }
-    if (isFutureAnalysisDate(analysisDate)) {
-      setValidationError('Gelecek bir tarih için analiz başlatılamaz.');
-      return;
-    }
     if (analysts.length === 0) {
       setValidationError('En az bir analiz uzmanı seçin.');
       return;
@@ -175,7 +164,7 @@ export function AnalysisCreateModal({
     setValidationError(null);
     const request = {
       ticker: normalizedTicker,
-      analysisDate,
+      analysisDate: createLocalAnalysisDate(),
       analysisHorizon,
       language,
       analysts,
@@ -199,7 +188,6 @@ export function AnalysisCreateModal({
 
   const finish = () => {
     setTicker('');
-    setAnalysisDate(createLocalAnalysisDate());
     setAnalysisHorizon(null);
     setLanguage('tr');
     setAnalysts([...ANALYST_CODES]);
@@ -237,29 +225,6 @@ export function AnalysisCreateModal({
                 placeholderTextColor={theme.textMuted}
                 onChangeText={(value) => {
                   setTicker(value.toUpperCase());
-                  setValidationError(null);
-                  onClearStartError();
-                }}
-                style={[
-                  styles.input,
-                  { color: theme.text, backgroundColor: theme.surface, borderColor: theme.border },
-                ]}
-              />
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={[styles.label, { color: theme.textSecondary }]}>ANALİZ TARİHİ</Text>
-              <TextInput
-                value={analysisDate}
-                editable={!isStarting}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="numbers-and-punctuation"
-                maxLength={10}
-                placeholder="YYYY-AA-GG"
-                placeholderTextColor={theme.textMuted}
-                onChangeText={(value) => {
-                  setAnalysisDate(value);
                   setValidationError(null);
                   onClearStartError();
                 }}

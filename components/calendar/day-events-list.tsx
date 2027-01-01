@@ -50,6 +50,12 @@ export function DayEventsList({
 
   const [selectedEventForDetail, setSelectedEventForDetail] = useState<CalendarEventViewModel | null>(null);
 
+  const [rowWidth, setRowWidth] = useState(0);
+  const [dateWidth, setDateWidth] = useState(0);
+  const [portfolioWidth, setPortfolioWidth] = useState(0);
+  const [watchWidth, setWatchWidth] = useState(0);
+  const [countWidth, setCountWidth] = useState(0);
+
   const formattedDateText = useMemo(() => {
     return selectedDate.toLocaleDateString('tr-TR', {
       day: 'numeric',
@@ -68,6 +74,12 @@ export function DayEventsList({
     () => events.filter((e) => e.isInWatchlist).length,
     [events]
   );
+
+  const showPortfolio = activeFilter !== 'portfolio' && portfolioOwnedCount > 0;
+  const showWatch = activeFilter !== 'watchlist' && activeFilter !== 'portfolio' && watchlistWatchedCount > 0;
+  const measured = dateWidth > 0 && countWidth > 0 && (!showPortfolio || portfolioWidth > 0) && (!showWatch || watchWidth > 0);
+  const badgesWidth = countWidth + (showPortfolio ? portfolioWidth + badgeGap : 0) + (showWatch ? watchWidth + badgeGap : 0);
+  const showDate = measured && dateWidth + badgesWidth <= rowWidth;
 
   const handleCardPress = async (item: CalendarEventViewModel) => {
     if (Platform.OS !== 'web') {
@@ -96,17 +108,31 @@ export function DayEventsList({
   return (
     <View style={[styles.container, { backgroundColor: theme.surface, borderColor: theme.border }]}>
       {/* Header Row */}
-      <View style={styles.headerRow}>
-        <View style={styles.titleGroup}>
+      <View
+        testID="day-events-header"
+        onLayout={({ nativeEvent }) => setRowWidth(nativeEvent.layout.width)}
+        style={styles.headerRow}
+      >
+        {/* Measure independently so hiding the date never reserves space or changes badge widths. */}
+        <View
+          testID="day-events-date"
+          onLayout={({ nativeEvent }) => setDateWidth(nativeEvent.layout.width)}
+          style={[styles.titleGroup, !showDate && styles.hiddenDate]}
+        >
           <IconSymbol size={18} name="calendar" color={theme.tint} />
-          <Text style={[styles.dateTitleText, { color: theme.text }]}>
+          <Text numberOfLines={1} style={[styles.dateTitleText, { color: theme.text }]}>
             {formattedDateText}
           </Text>
         </View>
 
-        <View style={styles.headerBadgesRow}>
-          {activeFilter !== 'portfolio' && portfolioOwnedCount > 0 && (
+        <View
+          testID="day-events-counts"
+          style={styles.headerBadgesRow}
+        >
+          {showPortfolio && (
             <View
+              testID="portfolio-count"
+              onLayout={({ nativeEvent }) => setPortfolioWidth(nativeEvent.layout.width)}
               style={[
                 styles.portfolioCountBadge,
                 {
@@ -116,14 +142,16 @@ export function DayEventsList({
               ]}
             >
               <IconSymbol size={11} name="briefcase.fill" color={theme.positive} />
-              <Text style={[styles.portfolioCountText, { color: theme.positive }]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.portfolioCountText, { color: theme.positive }]}>
                 {portfolioOwnedCount} Portföyümde
               </Text>
             </View>
           )}
 
-          {activeFilter !== 'watchlist' && activeFilter !== 'portfolio' && watchlistWatchedCount > 0 && (
+          {showWatch && (
             <View
+              testID="watch-count"
+              onLayout={({ nativeEvent }) => setWatchWidth(nativeEvent.layout.width)}
               style={[
                 styles.portfolioCountBadge,
                 {
@@ -133,13 +161,15 @@ export function DayEventsList({
               ]}
             >
               <IconSymbol size={11} name="list.bullet" color={theme.tint} />
-              <Text style={[styles.portfolioCountText, { color: theme.tint }]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.portfolioCountText, { color: theme.tint }]}>
                 {watchlistWatchedCount} İzlemede
               </Text>
             </View>
           )}
 
           <View
+            testID="event-count"
+            onLayout={({ nativeEvent }) => setCountWidth(nativeEvent.layout.width)}
             style={[
               styles.countBadge,
               {
@@ -148,7 +178,7 @@ export function DayEventsList({
               },
             ]}
           >
-            <Text
+            <Text numberOfLines={1} adjustsFontSizeToFit
               style={[
                 styles.countBadgeText,
                 { color: events.length > 0 ? theme.tint : theme.textMuted },
@@ -345,6 +375,8 @@ export function DayEventsList({
   );
 }
 
+const badgeGap = 6;
+
 const styles = StyleSheet.create({
   container: {
     borderRadius: 18,
@@ -352,17 +384,16 @@ const styles = StyleSheet.create({
     padding: 16,
     marginVertical: 8,
   },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: 12,
-  },
+  hiddenDate: { opacity: 0 },
+  headerRow: { justifyContent: 'center', marginBottom: 12, overflow: 'hidden' },
   titleGroup: {
+    position: 'absolute',
+    left: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    flex: 1,
+    paddingRight: 8,
+    flexShrink: 0,
   },
   dateTitleText: {
     fontSize: 15,
@@ -370,11 +401,14 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   headerBadgesRow: {
+    justifyContent: 'flex-end',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: badgeGap,
+    width: '100%',
   },
   countBadge: {
+    flexShrink: 1,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -385,6 +419,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   portfolioCountBadge: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -394,6 +429,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   portfolioCountText: {
+    flexShrink: 1,
     fontSize: 11,
     fontWeight: '700',
   },

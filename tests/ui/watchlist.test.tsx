@@ -1,3 +1,5 @@
+import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
+import { State, type PanGesture } from 'react-native-gesture-handler';
 import { useAppTheme } from '@/context/theme-context';
 import { deferred } from '../fixtures/helpers/deferred';
 import { FlatList, Platform } from 'react-native';
@@ -45,7 +47,7 @@ beforeEach(() => search.mockReset().mockResolvedValue({ items: [result], error: 
 it('displays a watched price and reports removal by instrument ID', async () => {
   const remove = jest.fn();
   const dismiss = jest.fn();
-  const view = render(<WatchlistRow item={watched} onRemove={remove} />);
+  const view = render(<WatchlistRow item={watched} isOpen onRemove={remove} />);
   expect(screen.getByText(/100,00/)).toBeOnTheScreen();
   fireEvent.press(screen.getByLabelText('THYAO varlığını izleme listesinden çıkar'));
   await waitFor(() => expect(remove).toHaveBeenCalledWith(assetId));
@@ -56,6 +58,14 @@ it('displays a watched price and reports removal by instrument ID', async () => 
   fireEvent.press(screen.getByText('THYAO'));
   expect(dismiss).toHaveBeenCalledTimes(1);
 });
+
+function swipe(translationX: number, velocityX: number) {
+  act(() => fireGestureHandler<PanGesture>(getByGestureTestId('watchlist-swipe-' + assetId), [
+    { state: State.BEGAN },
+    { state: State.ACTIVE, translationX, velocityX },
+    { state: State.END, translationX, velocityX },
+  ]));
+}
 
 it('moves between pages, collapses the list, and passes a row removal to the watchlist hook', async () => {
   const state = watchlistState();
@@ -68,6 +78,15 @@ it('moves between pages, collapses the list, and passes a row removal to the wat
   await waitFor(() => expect(state.nextPage).toHaveBeenCalledTimes(1));
   fireEvent.press(screen.getByLabelText('Listeyi Daralt'));
   await waitFor(() => expect(state.collapse).toHaveBeenCalledTimes(1));
+  const deleteButton = () => screen.getByLabelText('THYAO varlığını izleme listesinden çıkar');
+  expect(deleteButton()).toBeDisabled();
+  swipe(-45, 0);
+  expect(deleteButton()).toBeEnabled();
+  swipe(40, 0);
+  expect(deleteButton()).toBeDisabled();
+  swipe(-15, -550);
+  expect(deleteButton()).toBeEnabled();
+  expect(state.toggleWatchlistItem).not.toHaveBeenCalled();
   fireEvent.press(screen.getByLabelText('THYAO varlığını izleme listesinden çıkar'));
   expect(await screen.findByText('İşlem başarısız')).toBeOnTheScreen();
   expect(state.toggleWatchlistItem).toHaveBeenCalledWith(assetId, false);

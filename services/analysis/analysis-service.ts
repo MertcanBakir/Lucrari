@@ -1,5 +1,5 @@
 import { generateUUID } from '@/utils/uuid';
-import { normalizeAgentHealth } from '@/utils/agent-health';
+import { normalizeAgentHealth, normalizePublicHealth } from '@/utils/agent-health';
 import { ensureAnonymousSession } from '@/services/auth/auth-service';
 import { getSupabaseClient } from '@/services/supabase/client';
 import type {
@@ -441,9 +441,9 @@ function summarizeReportResponse(raw: unknown): Record<string, unknown> {
   };
 }
 
-export async function checkAnalysisHealth(signal?: AbortSignal): Promise<boolean> {
+export async function checkAnalysisHealth(signal?: AbortSignal) {
   const raw = await requestApi('/healthz', { requiresAuth: false, signal, noStore: true });
-  return typeof raw === 'object' && raw !== null && (raw as Record<string, unknown>).status === 'ok';
+  return normalizePublicHealth(raw);
 }
 
 export async function fetchAgentHealth(userId: string, signal?: AbortSignal) {

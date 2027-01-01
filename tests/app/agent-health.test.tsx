@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { ScrollView } from 'react-native';
 import AgentHealthScreen from '@/app/agent-health';
 import { useAgentHealth } from '@/hooks/use-agent-health';
 import { useAppTheme } from '@/context/theme-context';
@@ -41,4 +42,18 @@ it('handles the public response in dark mode without a header refresh button', (
   render(<AgentHealthScreen />);
   expect(screen.queryByLabelText('Agent durumunu yenile')).toBeNull();
   expect(screen.getByText(/Kaynak ölçümleri bu yanıtta bulunmuyor/)).toBeOnTheScreen();
+});
+
+it('shows the pull indicator only for a manual refresh', async () => {
+  let finish!: () => void;
+  refresh.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+  jest.mocked(useAgentHealth).mockReturnValue({ ...online, isRefreshing: true });
+  const view = render(<AgentHealthScreen />);
+  const control = () => view.UNSAFE_getByType(ScrollView).props.refreshControl.props;
+  expect(control().refreshing).toBe(false);
+  act(() => control().onRefresh());
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(control().refreshing).toBe(true);
+  await act(async () => finish());
+  expect(control().refreshing).toBe(false);
 });

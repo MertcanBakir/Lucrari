@@ -5,7 +5,7 @@ import { useServerManagement } from '@/hooks/use-server-management';
 jest.mock('@/hooks/use-server-management', () => ({ useServerManagement: jest.fn() }));
 const ServerManagementCard = () => <Card server={useServerManagement()} />;
 const changeState = jest.fn(); const refresh = jest.fn();
-const base = { managementErrorStatus: null, report: null, healthStatus: 'checking' as const, apiMessage: null, checkedAt: null, state: 'stopped' as const, apiReady: false, error: null, denied: false, hasSession: true, busy: false, refresh, changeState };
+const base = { version: null, managementErrorStatus: null, report: null, healthStatus: 'checking' as const, apiMessage: null, checkedAt: null, state: 'stopped' as const, apiReady: false, error: null, denied: false, hasSession: true, busy: false, refresh, changeState };
 beforeEach(() => { jest.clearAllMocks(); jest.mocked(useServerManagement).mockReturnValue(base); });
 it('starts a stopped host and refreshes independently', () => {
   render(<ServerManagementCard />);

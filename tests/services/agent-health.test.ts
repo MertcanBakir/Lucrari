@@ -66,8 +66,8 @@ it.each([
 });
 
 it('keeps public liveness distinct from resources and rejects malformed liveness', () => {
-  expect(normalizeAgentHealth({ status: 'ok' })).toEqual({ resources: null });
-  expect(normalizeAgentHealth({ status: 'ok', resources: { scope: 'container' } })).toEqual({ resources: null });
+  expect(normalizeAgentHealth({ status: 'ok' })).toEqual({ version: null, resources: null });
+  expect(normalizeAgentHealth({ status: 'ok', resources: { scope: 'container' } })).toEqual({ version: null, resources: null });
   for (const raw of [null, [], 'ok', { status: 'failed' }]) {
     expect(() => normalizeAgentHealth(raw)).toThrow();
   }
@@ -80,4 +80,10 @@ it('keeps public liveness distinct from resources and rejects malformed liveness
   expect(formatResourceBytes(2147483648)).toBe('2 GiB');
   expect(formatHostUptime(null)).toBe('—');
   expect(formatHostUptime(90061)).toBe('1 gün 1 saat 1 dakika');
+});
+
+it.each([null, '   ', 42])('ignores invalid version %p without losing resources', value => {
+  const report = normalizeAgentHealth({ ...hostHealthPayload, finbotagents_version: value });
+  expect(report.version).toBeNull();
+  expect(report.resources?.scope).toBe('host');
 });
