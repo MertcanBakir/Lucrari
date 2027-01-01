@@ -18,6 +18,7 @@ export function useAnalysisAvailability(isFocused: boolean, isAppActive: boolean
 
   return {
     status,
+    ...(status === 'ready' && server.version ? { version: server.version } : {}),
     ready: status === 'ready' && isFocused && isAppActive,
     refresh: server.refresh,
   };

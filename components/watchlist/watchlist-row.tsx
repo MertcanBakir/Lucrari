@@ -7,29 +7,29 @@
  * - Swipe left to reveal the dedicated "Sil" action button with smooth spring animations, mutual exclusion, and haptic feedback.
  */
 
-import React, { useRef, useMemo, useEffect, useCallback } from 'react';
+import React, { useMemo, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   View,
   Text,
   TouchableOpacity,
   ActivityIndicator,
-  Platform,
-  Animated,
-  PanResponder,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { formatCurrency, formatPercentage } from '@/utils/financial-formatters';
 import {
-  shouldCaptureSwipeGesture,
-  resolveSwipeReleaseAction,
+  shouldOpenAfterSwipe,
   computeSwipeOffset,
   DEFAULT_ACTION_WIDTH,
 } from '@/utils/watchlist-swipe-helper';
 import type { WatchlistItem } from '@/types/watchlist';
+
+const snapSpring = { damping: 24, stiffness: 280, overshootClamping: true };
 
 export interface WatchlistRowProps {
   item: WatchlistItem;
@@ -56,90 +56,56 @@ export const WatchlistRow = React.memo(function WatchlistRow({
   const isDark = colorScheme === 'dark';
   const theme = Colors[isDark ? 'dark' : 'light'];
 
-  const translateX = useRef(new Animated.Value(0)).current;
-  const isOpenRef = useRef(false);
+  const opened = useSharedValue(isOpen);
+  const offset = useSharedValue(0);
+  const startOffset = useSharedValue(0);
+  const motion = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
 
-  const snapTo = useCallback(
-    (toValue: number) => {
-      isOpenRef.current = toValue !== 0;
-      Animated.spring(translateX, {
-        toValue,
-        useNativeDriver: true,
-        bounciness: 4,
-        speed: 16,
-      }).start();
-    },
-    [translateX]
-  );
-
-  // Mutual exclusion: Close this row if another row is opened externally
   useEffect(() => {
-    if (!isOpen && isOpenRef.current) {
-      snapTo(0);
+    opened.value = isOpen;
+    offset.value = withSpring(isOpen ? -DEFAULT_ACTION_WIDTH : 0, snapSpring);
+  }, [isOpen, offset, opened]);
+
+  const settle = useCallback((open: boolean) => {
+    if (open) {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      onSwipeOpen?.(item.instrumentId);
+    } else {
+      onSwipeClose?.(item.instrumentId);
     }
-  }, [isOpen, snapTo]);
+  }, [item.instrumentId, onSwipeOpen, onSwipeClose]);
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: (_, gestureState) => {
-          return shouldCaptureSwipeGesture(gestureState);
-        },
-        onPanResponderGrant: () => {
-          translateX.stopAnimation();
-        },
-        onPanResponderMove: (_, gestureState) => {
-          const baseOffset = isOpenRef.current ? -DEFAULT_ACTION_WIDTH : 0;
-          const newOffset = computeSwipeOffset(baseOffset, gestureState.dx, DEFAULT_ACTION_WIDTH);
-          translateX.setValue(newOffset);
-        },
-        onPanResponderRelease: (_, gestureState) => {
-          const action = resolveSwipeReleaseAction(
-            gestureState,
-            isOpenRef.current,
-            DEFAULT_ACTION_WIDTH
-          );
+  const swipe = useMemo(() => Gesture.Pan()
+    .withTestId('watchlist-swipe-' + item.instrumentId)
+    .enabled(!isPendingMutation)
+    .activeOffsetX([-8, 8])
+    .failOffsetY([-10, 10])
+    .onStart(() => {
+      cancelAnimation(offset);
+      startOffset.value = offset.value;
+    })
+    .onUpdate(event => {
+      offset.value = computeSwipeOffset(startOffset.value, event.translationX);
+    })
+    .onEnd((event, success) => {
+      const wasOpen = opened.value;
+      const open = success
+        ? shouldOpenAfterSwipe(wasOpen, event.translationX, event.velocityX)
+        : wasOpen;
+      opened.value = open;
+      offset.value = withSpring(open ? -DEFAULT_ACTION_WIDTH : 0, snapSpring);
+      if (open !== wasOpen) runOnJS(settle)(open);
+    }), [isPendingMutation, item.instrumentId, offset, opened, settle, startOffset]);
 
-          if (action.shouldOpen) {
-            if (Platform.OS !== 'web') {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-            }
-            snapTo(action.targetOffset);
-            onSwipeOpen?.(item.instrumentId);
-          } else {
-            snapTo(action.targetOffset);
-            onSwipeClose?.(item.instrumentId);
-          }
-        },
-        onPanResponderTerminate: () => {
-          snapTo(isOpenRef.current ? -DEFAULT_ACTION_WIDTH : 0);
-        },
-      }),
-    [translateX, snapTo, item.instrumentId, onSwipeOpen, onSwipeClose]
-  );
-
-  const handleRemovePress = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      } catch {
-        // Fallback
-      }
-    }
-    snapTo(0);
+  const handleRemovePress = () => {
+    if (!isOpen || isPendingMutation) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     onRemove(item.instrumentId);
   };
 
   const handleCardPress = () => {
-    if (isOpenRef.current) {
-      snapTo(0);
-      onSwipeClose?.(item.instrumentId);
-      return;
-    }
-    if (isAnyRowOpen) {
-      onDismissOpenRows?.();
-    }
+    if (isOpen) onSwipeClose?.(item.instrumentId);
+    else if (isAnyRowOpen) onDismissOpenRows?.();
   };
 
   // Price formatting & status
@@ -172,7 +138,7 @@ export const WatchlistRow = React.memo(function WatchlistRow({
             },
           ]}
           onPress={handleRemovePress}
-          disabled={isPendingMutation}
+          disabled={!isOpen || isPendingMutation}
           activeOpacity={0.8}
           accessibilityRole="button"
           accessibilityLabel={`${item.symbol} varlığını izleme listesinden çıkar`}
@@ -189,66 +155,68 @@ export const WatchlistRow = React.memo(function WatchlistRow({
       </View>
 
       {/* Foreground Swipeable Card */}
-      <Animated.View
-        style={[
-          styles.cardForeground,
-          {
-            backgroundColor: theme.surfaceElevated,
-            borderColor: theme.borderSubtle,
-            transform: [{ translateX }],
-          },
-        ]}
-        {...panResponder.panHandlers}
-      >
-        <TouchableOpacity
-          activeOpacity={1}
-          onPress={handleCardPress}
-          style={styles.cardInnerTouch}
+      <GestureDetector gesture={swipe} touchAction="pan-y">
+        <Animated.View
+          style={[
+            styles.cardForeground,
+            {
+              backgroundColor: theme.surfaceElevated,
+              borderColor: theme.borderSubtle,
+
+            },
+            motion,
+          ]}
         >
-          {/* Left Column: Symbol & Company Name */}
-          <View style={styles.leftCol}>
-            <View style={styles.symbolRow}>
-              <Text style={[styles.symbolText, { color: theme.text }]}>{item.symbol}</Text>
-              <View style={[styles.marketPill, { backgroundColor: theme.surfaceHighlight, borderColor: theme.borderSubtle }]}>
-                <Text style={[styles.marketText, { color: theme.tint }]}>{item.market}</Text>
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={handleCardPress}
+            style={styles.cardInnerTouch}
+          >
+            {/* Left Column: Symbol & Company Name */}
+            <View style={styles.leftCol}>
+              <View style={styles.symbolRow}>
+                <Text style={[styles.symbolText, { color: theme.text }]}>{item.symbol}</Text>
+                <View style={[styles.marketPill, { backgroundColor: theme.surfaceHighlight, borderColor: theme.borderSubtle }]}>
+                  <Text style={[styles.marketText, { color: theme.tint }]}>{item.market}</Text>
+                </View>
               </View>
+
+              <Text style={[styles.companyText, { color: theme.textSecondary }]} numberOfLines={1}>
+                {item.companyName}
+              </Text>
+
+              {!item.isActive && (
+                <Text style={[styles.inactiveText, { color: theme.warning }]}>
+                  Artık aktif olarak fiyatlanmıyor
+                </Text>
+              )}
             </View>
 
-            <Text style={[styles.companyText, { color: theme.textSecondary }]} numberOfLines={1}>
-              {item.companyName}
-            </Text>
+            {/* Right Column: Price & Change */}
+            <View style={styles.rightCol}>
+              <Text style={[styles.priceText, { color: theme.text }]}>{formattedPrice}</Text>
 
-            {!item.isActive && (
-              <Text style={[styles.inactiveText, { color: theme.warning }]}>
-                Artık aktif olarak fiyatlanmıyor
-              </Text>
-            )}
-          </View>
-
-          {/* Right Column: Price & Change */}
-          <View style={styles.rightCol}>
-            <Text style={[styles.priceText, { color: theme.text }]}>{formattedPrice}</Text>
-
-            {!item.hasPrice ? (
-              <Text style={[styles.statusText, { color: theme.textMuted }]}>
-                Fiyat bilgisi alınamadı
-              </Text>
-            ) : item.priceIsStale ? (
-              <Text style={[styles.statusText, { color: theme.warning }]}>
-                Fiyat güncel olmayabilir
-              </Text>
-            ) : formattedChangePercent !== null ? (
-              <View style={[styles.changeBadge, { backgroundColor: changeBg, borderColor: changeBorder }]}>
-                <Text style={[styles.changeText, { color: changeColor }]}>
-                  {formattedChangePercent}
+              {!item.hasPrice ? (
+                <Text style={[styles.statusText, { color: theme.textMuted }]}>
+                  Fiyat bilgisi alınamadı
                 </Text>
-              </View>
-            ) : (
-              <Text style={[styles.statusText, { color: theme.textMuted }]}>—</Text>
-            )}
-          </View>
-        </TouchableOpacity>
-      </Animated.View>
+              ) : item.priceIsStale ? (
+                <Text style={[styles.statusText, { color: theme.warning }]}>
+                  Fiyat güncel olmayabilir
+                </Text>
+              ) : formattedChangePercent !== null ? (
+                <View style={[styles.changeBadge, { backgroundColor: changeBg, borderColor: changeBorder }]}>
+                  <Text style={[styles.changeText, { color: changeColor }]}>
+                    {formattedChangePercent}
+                  </Text>
+                </View>
+              ) : (
+                <Text style={[styles.statusText, { color: theme.textMuted }]}>—</Text>
+              )}
+            </View>
+          </TouchableOpacity>
+        </Animated.View>
+      </GestureDetector>
     </View>
   );
 });

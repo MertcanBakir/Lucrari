@@ -7,7 +7,7 @@ jest.mock('@/hooks/use-server-management', () => ({ useServerManagement: jest.fn
 const server = jest.mocked(useServerManagement);
 const base = {
   state: 'stopped' as const, apiReady: false, error: null, denied: false,
-  managementErrorStatus: null, hasSession: true, busy: false, refresh: jest.fn(),
+  version: null, managementErrorStatus: null, hasSession: true, busy: false, refresh: jest.fn(),
   report: null, healthStatus: 'checking' as const, apiMessage: null, checkedAt: null,
   changeState: jest.fn(),
 } as ReturnType<typeof useServerManagement>;

@@ -47,6 +47,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
   const [isCatalogExpanded, setIsCatalogExpanded] = useState(false);
   const analysis = useAnalysis();
   const apiReady = analysis.availability.ready;
+  const version = analysis.availability.version;
   const availabilityStatus = analysis.availability.status;
   const refreshAvailability = analysis.availability.refresh;
   const { items: connectionItems, error: connectionError, isLoading: connectionsLoading, refresh: refreshConnections } = analysis.connections;
@@ -77,7 +78,13 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
   const renderHeader = useCallback(() => (
     <View style={styles.headerContent}>
       <View>
-        <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>Agent</Text>
+        <View style={styles.titleRow}>
+          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>Agent</Text>
+          {apiReady && version && (
+            <Text accessibilityLabel={`FinBotAgents sürümü ${version}`} numberOfLines={1}
+              style={[styles.version, { color: theme.tint, backgroundColor: theme.tintMuted }]}>{version}</Text>
+          )}
+        </View>
         <Text style={[styles.subtitle, { color: theme.textSecondary }]}>Finansal çoklu ajan analizleri</Text>
       </View>
 
@@ -230,7 +237,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
       </View>
     </View>
   ), [
-    theme, apiReady, availabilityStatus, refreshAvailability, canCreate, needsRegisteredAccount, modelCount, isCatalogExpanded, catalog,
+    theme, apiReady, version, availabilityStatus, refreshAvailability, canCreate, needsRegisteredAccount, modelCount, isCatalogExpanded, catalog,
     analysis.userId, analysis.isAuthenticated, analysis.isAccessDenied, analysis.providersError,
     analysis.refreshProviders, refreshConnections, connectionItems.length,
     connectionsLoading, connectionError, analysis.isProvidersLoading,
@@ -365,6 +372,8 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { paddingHorizontal: 18, paddingBottom: 42, flexGrow: 1 },
   headerContent: { gap: 14, paddingTop: 10, paddingBottom: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  version: { flexShrink: 1, overflow: 'hidden', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, fontSize: 12, fontWeight: '700' },
   title: { fontSize: 31, fontWeight: '900', letterSpacing: -0.7 },
   subtitle: { fontSize: 14, marginTop: 2 },
   introCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 18, padding: 15 },

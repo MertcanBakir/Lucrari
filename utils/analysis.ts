@@ -342,6 +342,7 @@ const ANALYSIS_PART_TITLES: Record<string, string> = {
 
 export function reportSectionsForDisplay(sections: AnalysisReportSection[], hasStatistics = false): AnalysisReportSection[] {
   const displaySections = sections.flatMap((section) => {
+    if (section.code === 'provenance') return [];
     if (section.code === 'risk' && !section.contentMarkdown && Object.keys(section.parts).length === 0) return [];
     if (section.code !== 'final_assessment' || !section.contentMarkdown) return [section];
     const lines = section.contentMarkdown.split('\n');
@@ -374,8 +375,7 @@ export function reportSectionsForDisplay(sections: AnalysisReportSection[], hasS
   const statisticsCodes = new Set(['agent_statistics', 'agent_stats', 'statistics', 'embedded_agent_statistics']);
   const remaining = displaySections.filter((section) => !statisticsCodes.has(section.code));
   if (!hasStatistics) return remaining;
-  let insertAt = remaining.findIndex((section) => section.code === 'provenance');
-  if (insertAt < 0) insertAt = remaining.findIndex((section) => section.code === 'disclaimer');
+  let insertAt = remaining.findIndex((section) => section.code === 'disclaimer');
   if (insertAt < 0) insertAt = remaining.length;
   remaining.splice(insertAt, 0, {
     code: 'report_agent_statistics',

@@ -21,5 +21,6 @@ export interface AgentResources {
 }
 
 export interface AgentHealthReport {
+  version: string | null;
   resources: AgentResources | null;
 }

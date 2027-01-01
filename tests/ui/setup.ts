@@ -1,3 +1,4 @@
+import 'react-native-gesture-handler/jestSetup';
 import { AccessibilityInfo } from 'react-native';
 import { logger } from '@/utils/logger';
 

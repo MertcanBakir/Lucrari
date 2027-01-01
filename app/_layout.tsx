@@ -1,3 +1,5 @@
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { ServerManagementProvider } from '@/hooks/use-server-management';
 import React, { useEffect } from 'react';
 import { useRemoteDiagnostics } from '@/hooks/use-remote-diagnostics';
 import { FeedbackToast } from '@/components/feedback/feedback-toast';
@@ -60,8 +62,10 @@ function RootContent() {
 
 export default function RootLayout() {
   return (
-    <AppThemeProvider>
-      <NetworkProvider><AuthProvider><RootContent /></AuthProvider></NetworkProvider>
-    </AppThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AppThemeProvider>
+        <NetworkProvider><AuthProvider><ServerManagementProvider><RootContent /></ServerManagementProvider></AuthProvider></NetworkProvider>
+      </AppThemeProvider>
+    </GestureHandlerRootView>
   );
 }

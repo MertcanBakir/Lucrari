@@ -6,6 +6,15 @@
  */
 
 export const ICON_MAPPING = {
+  'doc.text.fill': 'description',
+  'newspaper.fill': 'article',
+  'chart.bar.fill': 'bar-chart',
+  'shield.fill': 'shield',
+  'target': 'track-changes',
+  'link': 'link',
+  'scalemass.fill': 'balance',
+  'checklist': 'checklist',
+  'bubble.left.and.bubble.right.fill': 'forum',
   'house.fill': 'home',
   'paperplane.fill': 'send',
   'chart.pie.fill': 'pie-chart',

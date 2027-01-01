@@ -94,8 +94,7 @@ import {
   formatWatchlistRpcError,
 } from '../../utils/watchlist-errors';
 import {
-  shouldCaptureSwipeGesture,
-  resolveSwipeReleaseAction,
+  shouldOpenAfterSwipe,
   computeSwipeOffset,
   swipeRowReducer,
   type SwipeRowEvent,
@@ -1625,51 +1624,15 @@ describe('Watchlist Comprehensive Test Suite', () => {
   });
 
   describe('10. Swipe Gesture Helpers, Action Result Union & Mutual Exclusion', () => {
-    it('42. shouldCaptureSwipeGesture captures distinct horizontal motion and rejects vertical scrolling or tiny drags', () => {
-      // Distinct left motion
-      assert.strictEqual(shouldCaptureSwipeGesture({ dx: -45, dy: 5 }), true);
-      // Distinct right motion
-      assert.strictEqual(shouldCaptureSwipeGesture({ dx: 35, dy: 2 }), true);
-      // Vertical scrolling (must NOT capture, preserving page scroll)
-      assert.strictEqual(shouldCaptureSwipeGesture({ dx: 5, dy: 30 }), false);
-      assert.strictEqual(shouldCaptureSwipeGesture({ dx: 15, dy: 20 }), false);
-      // Tiny movement below minimum 8px travel threshold
-      assert.strictEqual(shouldCaptureSwipeGesture({ dx: 5, dy: 1 }), false);
-      assert.strictEqual(shouldCaptureSwipeGesture({ dx: 0, dy: 0 }), false);
-    });
-
-    it('43. resolveSwipeReleaseAction snaps open on strong left swipe and remains closed on weak swipe', () => {
-      // Swiping left beyond open threshold (e.g. -40px vs threshold 30px) -> snaps open to -76
-      const openResult = resolveSwipeReleaseAction({ dx: -40, dy: 2 }, false, 76, 30, 25);
-      assert.deepStrictEqual(openResult, { targetOffset: -76, shouldOpen: true });
-
-      // Short left swipe below threshold (e.g. -15px vs threshold 30px) -> snaps closed to 0
-      const cancelResult = resolveSwipeReleaseAction({ dx: -15, dy: 1 }, false, 76, 30, 25);
-      assert.deepStrictEqual(cancelResult, { targetOffset: 0, shouldOpen: false });
-    });
-
-    it('44. resolveSwipeReleaseAction closes open row on right swipe and keeps it open on weak tap/drag', () => {
-      // Swiping right beyond close threshold (e.g. +30px vs threshold 25px) -> snaps closed to 0
-      const closeResult = resolveSwipeReleaseAction({ dx: 30, dy: 1 }, true, 76, 30, 25);
-      assert.deepStrictEqual(closeResult, { targetOffset: 0, shouldOpen: false });
-
-      // Weak drag while open (e.g. +10px) -> remains open at -76
-      const stayOpenResult = resolveSwipeReleaseAction({ dx: 10, dy: 1 }, true, 76, 30, 25);
-      assert.deepStrictEqual(stayOpenResult, { targetOffset: -76, shouldOpen: true });
-    });
-
-    it('45. computeSwipeOffset calculates bounded translation and applies rubber-band resistance beyond boundaries', () => {
-      // Within regular bounds (-76px to 0px)
-      assert.strictEqual(computeSwipeOffset(0, -50, 76), -50);
-      assert.strictEqual(computeSwipeOffset(-76, 20, 76), -56);
-
-      // Rubber-band resistance on right pull (dx > 0)
-      const rightPull = computeSwipeOffset(0, 20, 76);
-      assert.strictEqual(rightPull, 4); // 20 * 0.2
-
-      // Rubber-band resistance on extreme left overscroll (beyond -91px)
-      const extremeLeft = computeSwipeOffset(0, -101, 76, 15);
-      assert.strictEqual(extremeLeft, -91 + (-101 - (-91)) * 0.2); // -91 + (-10) * 0.2 = -93
+    it('opens on a deliberate drag or short flick and closes on the reverse gesture', () => {
+      assert.equal(shouldOpenAfterSwipe(false, -25, 0), true);
+      assert.equal(shouldOpenAfterSwipe(false, -12, -550), true);
+      assert.equal(shouldOpenAfterSwipe(false, -12, -20), false);
+      assert.equal(shouldOpenAfterSwipe(true, 12, 20), true);
+      assert.equal(shouldOpenAfterSwipe(true, 12, 550), false);
+      assert.equal(shouldOpenAfterSwipe(true, 30, 0), false);
+      assert.equal(computeSwipeOffset(0, -150), -76);
+      assert.equal(computeSwipeOffset(-76, 100), 0);
     });
 
     it('46. swipeRowReducer handles open, close, and dismiss events with strict mutual exclusion in production', () => {

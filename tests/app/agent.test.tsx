@@ -157,3 +157,15 @@ it('shows loading and unavailable connection summaries and opens the signed-out 
   fireEvent.press(screen.getByText('Giriş Yap veya Hesap Oluştur'));
   expect(screen.getByLabelText('E-posta')).toBeOnTheScreen();
 });
+
+it('updates the Agent version badge and hides it for legacy responses', () => {
+  const state = makeAgent();
+  const hook = jest.mocked(useAnalysis).mockReturnValue({
+    ...state, availability: { ...state.availability, version: 'v1.4.2' },
+  });
+  const view = render(<AgentScreen />);
+  expect(screen.getByLabelText('FinBotAgents sürümü v1.4.2')).toBeOnTheScreen();
+  hook.mockReturnValue(state);
+  view.rerender(<AgentScreen />);
+  expect(screen.queryByText('v1.4.2')).toBeNull();
+});
