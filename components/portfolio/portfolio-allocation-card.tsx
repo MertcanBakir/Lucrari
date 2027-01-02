@@ -1,3 +1,5 @@
+import Animated, { LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { MotionView } from '@/components/feedback/motion-view';
 /**
  * Portfolio Allocation Card Component
  * 
@@ -6,12 +8,36 @@
  */
 
 import React, { useState } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Platform } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { StyleSheet, View, TouchableOpacity } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
-import { Colors } from '@/constants/theme';
+import { CardDepth, Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { formatPortfolioValue, type CurrencyMode } from '@/utils/financial-math';
 import type { AllocationItem, AllocationKey } from '@/hooks/use-portfolio';
+
+const resize = LinearTransition.duration(260);
+function AllocationBar({ children }: React.PropsWithChildren) {
+  const progress = useSharedValue(0);
+  React.useEffect(() => { progress.value = withTiming(1, { duration: 360 }); }, [progress]);
+  const reveal = useAnimatedStyle(() => ({ transform: [{ scaleX: progress.value }] }));
+  return <Animated.View style={[styles.allocationBarContainer, reveal]}>{children}</Animated.View>;
+}
+
+function Segment({ item, selected, muted, onPress }: {
+  item: AllocationItem; selected: boolean; muted: boolean; onPress: () => void;
+}) {
+  const emphasis = useAnimatedStyle(() => ({
+    opacity: withTiming(muted ? 0.35 : 1, { duration: 180 }),
+    transform: [{ scaleY: withTiming(selected ? 1.3 : 1, { duration: 180 }) }],
+  }));
+  return (
+    <Animated.View layout={resize} style={[{ flex: item.valueTry, height: '76%' }, emphasis]}>
+      <TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityLabel={item.fullName}
+        accessibilityState={{ selected }} style={[styles.allocationSegment, { backgroundColor: item.dotColor }]} />
+    </Animated.View>
+  );
+}
 
 export interface PortfolioAllocationCardProps {
   allocationItems: AllocationItem[];
@@ -31,13 +57,7 @@ export function PortfolioAllocationCard({
   const [selectedAllocKey, setSelectedAllocKey] = useState<AllocationKey | null>(null);
 
   const handleSelectAllocKey = async (key: AllocationKey) => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('selection');
     setSelectedAllocKey((prev) => (prev === key ? null : key));
   };
 
@@ -46,7 +66,7 @@ export function PortfolioAllocationCard({
     : null;
 
   return (
-    <View style={[styles.allocationCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+    <View style={[styles.allocationCard, { backgroundColor: theme.surface, borderColor: theme.border }, CardDepth[isDark ? 'dark' : 'light'].standard]}>
       <View style={styles.allocationHeader}>
         <View>
           <Text style={[styles.allocationTitle, { color: theme.text }]}>Varlık Dağılımı</Text>
@@ -57,31 +77,19 @@ export function PortfolioAllocationCard({
       </View>
 
       {/* Segmented Color Bar (Touch Targets) */}
-      <View style={styles.allocationBarContainer}>
+      <AllocationBar>
         {allocationItems.length === 0 ? (
           <View style={[styles.allocationSegment, { flex: 1, backgroundColor: theme.surfaceElevated }]} />
         ) : (
           allocationItems.map((item) => {
             const isSelected = selectedAllocKey === item.key;
             return (
-              <TouchableOpacity
-                key={item.key}
-                style={[
-                  styles.allocationSegment,
-                  {
-                    flex: item.valueTry,
-                    backgroundColor: item.dotColor,
-                    opacity: selectedAllocKey === null || isSelected ? 1 : 0.35,
-                    transform: [{ scaleY: isSelected ? 1.3 : 1 }],
-                  },
-                ]}
-                onPress={() => handleSelectAllocKey(item.key)}
-                activeOpacity={0.8}
-              />
+              <Segment key={item.key} item={item} selected={isSelected} muted={!!activeAllocItem && !isSelected}
+                onPress={() => handleSelectAllocKey(item.key)} />
             );
           })
         )}
-      </View>
+      </AllocationBar>
 
       {/* Clean Borderless Legend Items (Transparent Background) */}
       <View style={styles.allocationLegendGrid}>
@@ -92,7 +100,7 @@ export function PortfolioAllocationCard({
               key={item.key}
               style={[
                 styles.allocationLegendItem,
-                { opacity: selectedAllocKey === null || isSelected ? 1 : 0.4 },
+                { opacity: !activeAllocItem || isSelected ? 1 : 0.4 },
               ]}
               onPress={() => handleSelectAllocKey(item.key)}
               activeOpacity={0.7}
@@ -128,7 +136,7 @@ export function PortfolioAllocationCard({
 
       {/* Selected Segment Quick Inspection Details */}
       {activeAllocItem && (
-        <View
+        <MotionView rise motionKey={JSON.stringify([activeAllocItem.key, activeAllocItem.pct, activeAllocItem.valueTry, currencyMode])}
           style={[
             styles.allocInspectionBox,
             { backgroundColor: theme.surfaceElevated, borderColor: theme.borderSubtle },
@@ -148,7 +156,7 @@ export function PortfolioAllocationCard({
           <Text style={[styles.allocInspectionVal, { color: theme.text }]}>
             {formatPortfolioValue(activeAllocItem.valueTry, currencyMode, usdTryRate)}
           </Text>
-        </View>
+        </MotionView>
       )}
     </View>
   );
@@ -175,6 +183,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   allocationBarContainer: {
+    transformOrigin: 'left center',
+    alignItems: 'center',
     flexDirection: 'row',
     height: 14,
     borderRadius: 7,

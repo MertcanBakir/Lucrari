@@ -37,7 +37,7 @@ it('shows server state and blocks analysis actions while EC2 is stopped', () => 
     ...state, availability: { status: 'stopped', ready: false, refresh: state.availability.refresh },
   });
   render(<AgentScreen />);
-  expect(screen.getByText(/Sunucu kapalı/)).toBeOnTheScreen();
+  expect(screen.getByText(/Analiz servisi kapalı/)).toBeOnTheScreen();
   expect(screen.getByLabelText('Yeni analiz oluştur')).toBeDisabled();
   expect(screen.queryByText('Henüz analiz yok')).toBeNull();
   expect(screen.queryByText('API Bağlantıları')).toBeNull();
@@ -98,7 +98,7 @@ it('guides denied guest accounts to sign-in and offers auth retry', () => {
   setUser('guest-a', true);
   const hook = jest.mocked(useAnalysis).mockReturnValue({ ...state, isAccessDenied: true, modelSelection: null, providers: null });
   const view = render(<AgentScreen />);
-  expect(screen.getByText('Agent için hesabınla giriş yap')).toBeOnTheScreen();
+  expect(screen.getByText('Analizlerini görmek için giriş yap')).toBeOnTheScreen();
   expect(screen.getByLabelText('Yeni analiz oluştur')).toBeDisabled();
   fireEvent.press(screen.getByText('Giriş Yap veya Hesap Oluştur'));
   expect(screen.getByLabelText('E-posta')).toBeOnTheScreen();
@@ -134,7 +134,7 @@ it('keeps data visible for background errors and retries history and model loadi
   hook.mockReturnValue({ ...state, isAuthReady: false, isHistoryLoading: true });
   view.rerender(<AgentScreen />);
   expect(screen.getByText(/Oturum hazırlanıyor/)).toBeOnTheScreen();
-  expect(screen.getByText(/Analiz geçmişi yükleniyor/)).toBeOnTheScreen();
+  expect(screen.getByText(/Analizlerin yükleniyor/)).toBeOnTheScreen();
 });
 
 it('shows loading and unavailable connection summaries and opens the signed-out account form', async () => {

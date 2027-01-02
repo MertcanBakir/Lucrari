@@ -1,11 +1,11 @@
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import React, { useEffect, useMemo, useState } from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   ActivityIndicator,
   FlatList,
   Modal,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';

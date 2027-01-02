@@ -1,5 +1,6 @@
 import { haptics } from '@/services/feedback/haptics';
-import { Text, View, Switch, ActivityIndicator, Linking, StyleSheet, TouchableOpacity } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { View, Switch, ActivityIndicator, Linking, StyleSheet, TouchableOpacity } from 'react-native';
 import { useAppTheme } from '@/context/theme-context';
 import { Colors } from '@/constants/theme';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -40,7 +41,7 @@ export default function NotificationSettingsScreen() {
   const { status, retry } = useNotificationDevice();
   const { preferences: p, loading, error, saving, saved, update, save, reload, authenticated } = useNotificationPreferences();
   const updatePreference = (preferences: Parameters<typeof update>[0]) => {
-    void haptics.selectionAsync();
+    void haptics.play('selection');
     update(preferences);
   };
   const statusColor = status === 'registered' ? theme.positive : status === 'error' ? theme.negative : theme.textSecondary;

@@ -1,4 +1,5 @@
-import { Text, View, ActivityIndicator, StyleSheet } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useAppTheme } from '@/context/theme-context';
 import { Colors } from '@/constants/theme';

@@ -6,9 +6,11 @@
  */
 
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { TouchFeedback as TouchableOpacity } from '@/components/ui/touch-feedback';
+import { StyleSheet, View } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { Colors, Type, touchSize } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export interface PortfolioHeaderProps {
@@ -33,9 +35,9 @@ export function PortfolioHeader({
   return (
     <View style={styles.header}>
       <View style={styles.titleWrapper}>
-        <Text style={[styles.title, { color: theme.text }]}>Yatırımlarım</Text>
+        <Text style={[styles.title, { color: theme.text }]}>Portföy</Text>
         <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-          {portfolioName || 'Portföy & Varlık Yönetimi'}
+          {portfolioName || 'Varlık yönetimi'}
         </Text>
       </View>
 
@@ -46,7 +48,7 @@ export function PortfolioHeader({
             styles.currencyTogglePill,
             { backgroundColor: theme.surfaceElevated, borderColor: theme.tintBorder },
           ]}
-          onPress={onToggleCurrency}
+          accessibilityRole="button" accessibilityHint="Para birimini değiştirir" onPress={onToggleCurrency}
           activeOpacity={0.7}
         >
           <Text style={[styles.currencyToggleText, { color: theme.tint }]}>
@@ -78,25 +80,23 @@ export function PortfolioHeader({
 
 const styles = StyleSheet.create({
   header: {
+    flexWrap: 'wrap', gap: 12,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 16,
   },
   titleWrapper: {
-    flex: 1,
+    flexGrow: 1, flexBasis: 170,
   },
-  title: {
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
+  title: Type.title,
   subtitle: {
     fontSize: 13,
     fontWeight: '500',
     marginTop: 2,
   },
   headerButtonsRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 8, minHeight: touchSize,
     borderRadius: 20,
     borderWidth: 1,
   },
@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 8, minHeight: touchSize,
     borderRadius: 20,
     borderWidth: 1,
   },

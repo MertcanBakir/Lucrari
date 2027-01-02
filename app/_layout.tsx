@@ -1,3 +1,5 @@
+import { useFonts } from 'expo-font';
+import { FontReady } from '@/components/ui/app-text';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ServerManagementProvider } from '@/hooks/use-server-management';
 import React, { useEffect } from 'react';
@@ -15,7 +17,7 @@ import { AuthProvider, useAuth } from '@/context/auth-context';
 import { useNetworkStatus, NetworkProvider } from '@/context/network-context';
 import { OfflineBanner } from '@/components/feedback/offline-banner';
 
-SplashScreen.setOptions({ duration: 300, fade: true });
+SplashScreen.setOptions({ duration: 140, fade: true });
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export const unstable_settings = {
@@ -23,6 +25,12 @@ export const unstable_settings = {
 };
 
 function RootContent() {
+  const [fontsReady, fontError] = useFonts({
+    InterRegular: require('../assets/fonts/inter_regular.ttf'),
+    InterMedium: require('../assets/fonts/inter_medium.ttf'),
+    InterSemiBold: require('../assets/fonts/inter_semibold.ttf'),
+    InterBold: require('../assets/fonts/inter_bold.ttf'),
+  });
   useNotificationLifecycle();
   useRemoteDiagnostics();
   const { colorScheme } = useAppTheme();
@@ -34,29 +42,31 @@ function RootContent() {
     wasOffline.current = isOffline;
   }, [isOffline, isAuthenticated, retryAuth]);
 
+  const splashHidden = React.useRef(false);
   useEffect(() => {
-    // Hide splash screen smoothly once the root layout, theme, and auth bootstrap are ready
-    if (isAuthReady) {
-      SplashScreen.hideAsync().catch(() => {});
-    }
-  }, [isAuthReady]);
+    if (splashHidden.current || !isAuthReady || (!fontsReady && !fontError)) return;
+    splashHidden.current = true;
+    void SplashScreen.hideAsync().catch(() => {});
+  }, [isAuthReady, fontsReady, fontError]);
 
   return (
-    <NavigationThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="notification-settings" options={{ headerShown: false }} />
-        <Stack.Screen name="notification-portfolio" options={{ headerShown: false }} />
-        <Stack.Screen name="portfolio-chart" options={{ headerShown: false }} />
-        <Stack.Screen name="portfolio-activity" options={{ headerShown: false }} />
-        <Stack.Screen name="system-health" options={{ headerShown: false }} />
-        <Stack.Screen name="agent-health" options={{ headerShown: false }} />
-        <Stack.Screen name="supabase-health" options={{ headerShown: false }} />
-      </Stack>
-      <FeedbackToast />
-      <OfflineBanner />
-      <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
-    </NavigationThemeProvider>
+    <FontReady.Provider value={fontsReady}>
+      <NavigationThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+        <Stack>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="notification-settings" options={{ headerShown: false }} />
+          <Stack.Screen name="notification-portfolio" options={{ headerShown: false }} />
+          <Stack.Screen name="portfolio-chart" options={{ headerShown: false }} />
+          <Stack.Screen name="portfolio-activity" options={{ headerShown: false }} />
+          <Stack.Screen name="system-health" options={{ headerShown: false }} />
+          <Stack.Screen name="agent-health" options={{ headerShown: false }} />
+          <Stack.Screen name="supabase-health" options={{ headerShown: false }} />
+        </Stack>
+        <FeedbackToast />
+        <OfflineBanner />
+        <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
+      </NavigationThemeProvider>
+    </FontReady.Provider>
   );
 }
 

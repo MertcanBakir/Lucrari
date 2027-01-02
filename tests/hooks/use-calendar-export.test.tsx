@@ -31,7 +31,7 @@ it('starts export mode with the selected day and exports its events', async () =
 
   await act(async () => result.current.executeExport());
   expect(exportEventsToAppleCalendar).toHaveBeenCalledWith([event]);
-  expect(Alert.alert).toHaveBeenCalledWith('Apple Takvime Eklendi! ', expect.stringContaining('1'), expect.any(Array));
+  expect(Alert.alert).toHaveBeenCalledWith('Apple Takvime Eklendi!', expect.stringContaining('1'), expect.any(Array));
   expect(result.current.isExporting).toBe(false);
 });
 

@@ -1,3 +1,4 @@
+import { PriceFlash } from '@/components/feedback/value-motion';
 /**
  * Lucrari — Watchlist Row Component (Swipe-to-Reveal Delete)
  * 
@@ -8,18 +9,18 @@
  */
 
 import React, { useMemo, useEffect, useCallback } from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   TouchableOpacity,
   ActivityIndicator,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { cancelAnimation, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { Colors, Type, Radius } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { formatCurrency, formatPercentage } from '@/utils/financial-formatters';
 import {
@@ -29,6 +30,11 @@ import {
 } from '@/utils/watchlist-swipe-helper';
 import type { WatchlistItem } from '@/types/watchlist';
 
+function signalReveal() {
+  void Haptics.play('snap');
+}
+
+const rowTransition = LinearTransition.duration(180);
 const snapSpring = { damping: 24, stiffness: 280, overshootClamping: true };
 
 export interface WatchlistRowProps {
@@ -58,7 +64,11 @@ export const WatchlistRow = React.memo(function WatchlistRow({
 
   const opened = useSharedValue(isOpen);
   const offset = useSharedValue(0);
+  const revealed = useSharedValue(false);
   const startOffset = useSharedValue(0);
+  const reveal = useAnimatedStyle(() => ({
+    transform: [{ scale: 0.82 + 0.18 * Math.abs(offset.value) / DEFAULT_ACTION_WIDTH }],
+  }));
   const motion = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
 
   useEffect(() => {
@@ -68,7 +78,6 @@ export const WatchlistRow = React.memo(function WatchlistRow({
 
   const settle = useCallback((open: boolean) => {
     if (open) {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       onSwipeOpen?.(item.instrumentId);
     } else {
       onSwipeClose?.(item.instrumentId);
@@ -83,23 +92,29 @@ export const WatchlistRow = React.memo(function WatchlistRow({
     .onStart(() => {
       cancelAnimation(offset);
       startOffset.value = offset.value;
+      revealed.value = opened.value;
     })
     .onUpdate(event => {
       offset.value = computeSwipeOffset(startOffset.value, event.translationX);
+      if (!revealed.value && shouldOpenAfterSwipe(false, event.translationX, 0)) {
+        revealed.value = true;
+        runOnJS(signalReveal)();
+      }
     })
     .onEnd((event, success) => {
       const wasOpen = opened.value;
       const open = success
         ? shouldOpenAfterSwipe(wasOpen, event.translationX, event.velocityX)
         : wasOpen;
+      if (open && !wasOpen && !revealed.value) runOnJS(signalReveal)();
       opened.value = open;
       offset.value = withSpring(open ? -DEFAULT_ACTION_WIDTH : 0, snapSpring);
       if (open !== wasOpen) runOnJS(settle)(open);
-    }), [isPendingMutation, item.instrumentId, offset, opened, settle, startOffset]);
+    }), [isPendingMutation, item.instrumentId, offset, opened, revealed, settle, startOffset]);
 
   const handleRemovePress = () => {
     if (!isOpen || isPendingMutation) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    void Haptics.play('action');
     onRemove(item.instrumentId);
   };
 
@@ -126,7 +141,7 @@ export const WatchlistRow = React.memo(function WatchlistRow({
     : null;
 
   return (
-    <View style={styles.swipeContainer}>
+    <Animated.View layout={rowTransition} style={styles.swipeContainer}>
       {/* Background Revealed Action: Red Delete Button */}
       <View style={styles.actionBackground}>
         <TouchableOpacity
@@ -146,10 +161,10 @@ export const WatchlistRow = React.memo(function WatchlistRow({
           {isPendingMutation ? (
             <ActivityIndicator size="small" color={theme.negative} />
           ) : (
-            <View style={styles.deleteActionContent}>
+            <Animated.View style={[styles.deleteActionContent, reveal]}>
               <IconSymbol size={16} name="trash.fill" color={theme.negative} />
               <Text style={[styles.deleteActionText, { color: theme.negative }]}>Sil</Text>
-            </View>
+            </Animated.View>
           )}
         </TouchableOpacity>
       </View>
@@ -194,7 +209,10 @@ export const WatchlistRow = React.memo(function WatchlistRow({
 
             {/* Right Column: Price & Change */}
             <View style={styles.rightCol}>
-              <Text style={[styles.priceText, { color: theme.text }]}>{formattedPrice}</Text>
+              <PriceFlash key={item.instrumentId + item.currency} price={item.hasPrice && !item.priceIsStale ? item.price : null}
+                up={theme.positiveBg} down={theme.negativeBg}>
+                <Text style={[styles.priceText, { color: theme.text }]}>{formattedPrice}</Text>
+              </PriceFlash>
 
               {!item.hasPrice ? (
                 <Text style={[styles.statusText, { color: theme.textMuted }]}>
@@ -217,7 +235,7 @@ export const WatchlistRow = React.memo(function WatchlistRow({
           </TouchableOpacity>
         </Animated.View>
       </GestureDetector>
-    </View>
+    </Animated.View>
   );
 });
 
@@ -225,7 +243,7 @@ const styles = StyleSheet.create({
   swipeContainer: {
     position: 'relative',
     overflow: 'hidden',
-    borderRadius: 14,
+    borderRadius: Radius.compact,
   },
   actionBackground: {
     ...StyleSheet.absoluteFillObject,
@@ -236,7 +254,7 @@ const styles = StyleSheet.create({
   deleteActionBtn: {
     width: DEFAULT_ACTION_WIDTH,
     height: '100%',
-    borderRadius: 14,
+    borderRadius: Radius.compact,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -247,11 +265,10 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   deleteActionText: {
-    fontSize: 11,
-    fontWeight: '700',
+    ...Type.badge, ...Type.digits,
   },
   cardForeground: {
-    borderRadius: 14,
+    borderRadius: Radius.compact,
     borderWidth: 1,
   },
   cardInnerTouch: {
@@ -267,13 +284,13 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   symbolRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
   symbolText: {
-    fontSize: 15,
-    fontWeight: '800',
+    ...Type.symbol,
     letterSpacing: -0.2,
   },
   marketPill: {
@@ -283,12 +300,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   marketText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
   },
   companyText: {
-    fontSize: 12,
-    fontWeight: '500',
+    ...Type.label,
   },
   inactiveText: {
     fontSize: 11,
@@ -298,11 +314,10 @@ const styles = StyleSheet.create({
   rightCol: {
     alignItems: 'flex-end',
     gap: 3,
-    minWidth: 80,
+    minWidth: 80, maxWidth: '56%',
   },
   priceText: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...Type.symbol, ...Type.digits, textAlign: 'right',
     letterSpacing: -0.2,
   },
   changeBadge: {
@@ -312,11 +327,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   changeText: {
-    fontSize: 11,
-    fontWeight: '700',
+    ...Type.badge, ...Type.digits,
   },
   statusText: {
-    fontSize: 10,
+    textAlign: 'right',
+    fontSize: 12,
     fontWeight: '500',
   },
 });

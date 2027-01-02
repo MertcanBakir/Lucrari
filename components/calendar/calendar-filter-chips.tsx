@@ -7,17 +7,16 @@ import { MotionView } from '@/components/feedback/motion-view';
  */
 
 import React from 'react';
+import { Text } from '@/components/ui/app-text';
+import { TouchFeedback as TouchableOpacity } from '@/components/ui/touch-feedback';
 import {
   StyleSheet,
   View,
-  Text,
-  TouchableOpacity,
   ScrollView,
-  Platform,
 } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { Colors, touchSize } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import {
   CALENDAR_FILTER_OPTIONS,
@@ -44,13 +43,7 @@ export function CalendarFilterChips({
   const handleSelectFilter = async (filter: CalendarFilter) => {
     if (filter === activeFilter) return;
 
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('selection');
     onFilterChange(filter);
   };
 
@@ -77,6 +70,7 @@ export function CalendarFilterChips({
                 },
               ]}
               onPress={() => handleSelectFilter(option.id)}
+              animateColor
               activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel={`${option.label} filtresini seç`}
@@ -169,14 +163,15 @@ export function CalendarFilterChips({
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: 8,
+    marginVertical: 0,
   },
   scrollContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 0,
     gap: 8,
     alignItems: 'center',
   },
   chip: {
+    minHeight: touchSize, justifyContent: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 7,
@@ -195,7 +190,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   countBadgeText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
   },
 });

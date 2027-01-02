@@ -1,5 +1,8 @@
+import { DragSheet } from '@/components/ui/drag-sheet';
+import { haptics } from '@/services/feedback/haptics';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import React, { useState } from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -7,7 +10,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   TouchableOpacity,
   View,
@@ -123,6 +125,7 @@ export function AnalysisCreateModal({
           accessibilityState={{ selected: selectedId === id, disabled: isStarting }}
           disabled={isStarting}
           onPress={() => {
+            if (selectedId !== id) void haptics.play('selection');
             onSelect(id);
             onClearStartError();
           }}
@@ -143,6 +146,7 @@ export function AnalysisCreateModal({
   const toggleAnalyst = (analyst: AnalystCode) => {
     setValidationError(null);
     onClearStartError();
+    void haptics.play('selection');
     setAnalysts((current) =>
       current.includes(analyst)
         ? current.filter((item) => item !== analyst)
@@ -170,6 +174,7 @@ export function AnalysisCreateModal({
       analysts,
     };
     if (isApiKey && (!quickConnection || !deepConnection)) return;
+    void haptics.play('confirm');
     const succeeded = await onStart(isApiKey && quickConnection && deepConnection
       ? {
           ...request,
@@ -178,11 +183,14 @@ export function AnalysisCreateModal({
           deep: { connectionId: deepConnection.id, model: deepModel },
         }
       : { ...request, authType: 'personal_chatgpt', quickModel, deepModel });
+    void haptics.outcome(succeeded);
     if (succeeded) finish();
   };
 
   const handleRetry = async () => {
+    void haptics.play('confirm');
     const succeeded = await onRetry();
+    void haptics.outcome(succeeded);
     if (succeeded) finish();
   };
 
@@ -196,8 +204,9 @@ export function AnalysisCreateModal({
   };
 
   return (
-    <Modal visible={visible} animationType={reducedMotion ? 'none' : 'fade'} presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
+    <Modal visible={visible} animationType={reducedMotion ? 'none' : 'fade'} transparent onRequestClose={onClose}>
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
+        <DragSheet onDismiss={onClose} confirm locked={isStarting} style={{ flex: 1, marginTop: 20, borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: theme.background }}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.flex}
@@ -248,6 +257,7 @@ export function AnalysisCreateModal({
                       disabled={isStarting}
                       onPress={() => {
                         if (selected) return;
+                        void haptics.play('selection');
                         setAnalysisHorizon(horizon);
                         setValidationError(null);
                         onClearStartError();
@@ -279,6 +289,7 @@ export function AnalysisCreateModal({
                       key={value}
                       disabled={isStarting}
                       onPress={() => {
+                        if (!selected) void haptics.play('selection');
                         setLanguage(value);
                         setValidationError(null);
                         onClearStartError();
@@ -431,6 +442,7 @@ export function AnalysisCreateModal({
             </TouchableOpacity>
           </ScrollView>
         </KeyboardAvoidingView>
+        </DragSheet>
       </SafeAreaView>
     </Modal>
   );

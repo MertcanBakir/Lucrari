@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
@@ -98,12 +99,12 @@ const styles = StyleSheet.create({
   symbolIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   identity: { flex: 1, gap: 2 },
   symbol: { fontSize: 17, fontWeight: '800', letterSpacing: 0.3 },
-  date: { fontSize: 12.5, fontWeight: '500' },
+  date: { fontSize: 13, fontWeight: '500' },
   badge: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
-  badgeText: { fontSize: 11, fontWeight: '800' },
+  badgeText: { fontSize: 12, fontWeight: '800' },
   divider: { height: StyleSheet.hairlineWidth },
   bottomRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   stageRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  stage: { flex: 1, fontSize: 12.5, fontWeight: '600' },
-  createdAt: { fontSize: 11 },
+  stage: { flex: 1, fontSize: 13, fontWeight: '600' },
+  createdAt: { fontSize: 12 },
 });

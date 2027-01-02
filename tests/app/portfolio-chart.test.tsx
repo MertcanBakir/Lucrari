@@ -63,6 +63,7 @@ it('provides exact values when the line is inspected with accessibility actions'
 it('scrubs with stable coordinates, keeps the date after release and limits haptic ticks', async () => {
   const { PanResponder } = jest.requireActual('react-native');
   const haptics = jest.requireMock('expo-haptics');
+  haptics.impactAsync.mockClear();
   const create = jest.spyOn(PanResponder, 'create');
   let now = 1000;
   const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
@@ -73,7 +74,7 @@ it('scrubs with stable coordinates, keeps the date after release and limits hapt
     const config = create.mock.calls[create.mock.calls.length - 1][0] as any;
     await act(async () => config.onPanResponderGrant({ nativeEvent: { locationX: 12 } }));
     expect(haptics.impactAsync).toHaveBeenCalledTimes(1);
-    expect(haptics.impactAsync).toHaveBeenCalledWith(haptics.ImpactFeedbackStyle.Light);
+    expect(haptics.impactAsync).toHaveBeenCalledWith(haptics.ImpactFeedbackStyle.Medium);
     now += 100;
     await act(async () => config.onPanResponderMove({ nativeEvent: { locationX: 0 } }, { x0: 1000, moveX: 1138 }));
     expect(screen.getByTestId('chart-selected-value').props.children).toMatch(/200/);
@@ -82,10 +83,14 @@ it('scrubs with stable coordinates, keeps the date after release and limits hapt
     expect(screen.getByTestId('chart-selected-value').props.children).toMatch(/200/);
     await act(async () => config.onPanResponderMove({}, { x0: 1000, moveX: 1139 }));
     expect(haptics.impactAsync).toHaveBeenCalledTimes(2);
-    now += 10;
+    now += 75;
     await act(async () => config.onPanResponderMove({}, { x0: 1000, moveX: 1276 }));
     expect(haptics.impactAsync).toHaveBeenCalledTimes(2);
     expect(config.onPanResponderTerminationRequest()).toBe(false);
+    now += 5;
+    await act(async () => config.onPanResponderRelease());
+    expect(haptics.impactAsync).toHaveBeenCalledTimes(3);
+    expect(haptics.impactAsync).toHaveBeenLastCalledWith(haptics.ImpactFeedbackStyle.Light);
     fireEvent(screen.getByTestId('portfolio-chart-plot'), 'responderRelease', { nativeEvent: { touches: [], changedTouches: [] } });
     expect(screen.getByTestId('chart-selected-value').props.children).toMatch(/300/);
   } finally { create.mockRestore(); clock.mockRestore(); }

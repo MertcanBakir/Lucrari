@@ -1,4 +1,5 @@
-import { ScrollView, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 import type { ExtendedMarketType } from '@/types/database';

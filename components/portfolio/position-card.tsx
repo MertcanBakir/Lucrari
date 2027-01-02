@@ -12,9 +12,11 @@
  */
 
 import React, { memo } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Platform } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { TouchFeedback as TouchableOpacity } from '@/components/ui/touch-feedback';
+import { StyleSheet, View } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
-import { Colors } from '@/constants/theme';
+import { Colors, Type, Radius } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { formatPercentage } from '@/utils/financial-formatters';
 import {
@@ -49,18 +51,12 @@ function PositionCardComponent({
   const unitCostDisplay = metrics.unitCostDisplay;
 
   const handlePress = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('open');
     onPress(position);
   };
 
   return (
-    <TouchableOpacity
+    <TouchableOpacity card
       style={[
         styles.holdingCard,
         { backgroundColor: theme.surface, borderColor: theme.border },
@@ -155,7 +151,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 14,
-    borderRadius: 16,
+    borderRadius: Radius.card,
     borderWidth: 1,
     marginBottom: 8,
   },
@@ -164,14 +160,14 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   symbolRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     marginBottom: 2,
   },
   symbolText: {
-    fontSize: 16,
-    fontWeight: '800',
+    ...Type.symbol,
     letterSpacing: -0.2,
   },
   marketTagBadge: {
@@ -181,7 +177,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   marketTagText: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
@@ -191,7 +187,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   staleBadgeText: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '700',
   },
   companyNameText: {
@@ -200,23 +196,26 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   quantityCostText: {
+    ...Type.digits,
     fontSize: 11,
     fontWeight: '500',
   },
   holdingRight: {
+    maxWidth: '55%',
     alignItems: 'flex-end',
     gap: 3,
   },
   positionValueText: {
-    fontSize: 15,
-    fontWeight: '800',
+    ...Type.symbol, ...Type.digits, textAlign: 'right',
   },
   pnlStatusRow: {
+    flexWrap: 'wrap', justifyContent: 'flex-end',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
   positionPnlText: {
+    ...Type.digits,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -226,7 +225,8 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   dailyChangeText: {
-    fontSize: 10,
+    ...Type.digits,
+    fontSize: 12,
     fontWeight: '800',
   },
   noPriceBadge: {

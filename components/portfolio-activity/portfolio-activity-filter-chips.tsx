@@ -6,7 +6,8 @@ import { MotionView } from '@/components/feedback/motion-view';
  */
 
 import React, { memo, useCallback } from 'react';
-import { StyleSheet, Text, ScrollView, Pressable, Platform } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { StyleSheet, ScrollView, Pressable } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { useAppTheme } from '@/context/theme-context';
 import { Colors } from '@/constants/theme';
@@ -34,13 +35,7 @@ export const PortfolioActivityFilterChips = memo(function PortfolioActivityFilte
     async (filter: PortfolioActivityFilter) => {
       if (disabled || filter === activeFilter) return;
 
-      if (Platform.OS !== 'web') {
-        try {
-          await Haptics.selectionAsync();
-        } catch {
-          // Fallback
-        }
-      }
+      void Haptics.play('selection');
       onSelectFilter(filter);
     },
     [disabled, activeFilter, onSelectFilter]

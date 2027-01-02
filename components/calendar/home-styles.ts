@@ -1,3 +1,4 @@
+import { Type, Spacing, touchSize } from '@/constants/theme';
 import { StyleSheet } from 'react-native';
 
 export const styles = StyleSheet.create({
@@ -5,38 +6,18 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
   headerGraphic: {
-    height: 220,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'absolute',
-    bottom: 0,
+    height: 112, position: 'absolute', bottom: 0, width: '100%',
+    flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.page, gap: Spacing.group,
   },
-  headerLogoImage: {
-    width: '75%',
-    height: 160,
-    opacity: 0.95,
-  },
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  appTitle: {
-    fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: -0.6,
-  },
-  subtitle: {
-    fontSize: 13,
-    marginTop: 2,
-    fontWeight: '500',
-  },
+  headerLogoImage: { width: 76, height: 76 },
+  brandCopy: { flex: 1 },
+  appTitle: Type.title,
+  subtitle: { ...Type.label, marginTop: 2 },
   appleSyncSection: {
     marginBottom: 6,
   },
   appleExportTriggerButton: {
+    minHeight: touchSize,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -46,28 +27,13 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
   },
   appleButtonLeft: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  appleLogoIcon: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#007AFF',
-  },
   appleButtonTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  appleBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  appleBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
+    ...Type.label, flexShrink: 1,
   },
   exportModeGroup: {
     gap: 10,
@@ -84,22 +50,19 @@ export const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   bannerTitleGroup: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  bannerAppleIcon: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#007AFF',
-  },
   selectionBannerTitle: {
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: '700',
   },
   closeExportButton: {
-    width: 28,
-    height: 28,
+    width: touchSize,
+    height: touchSize,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
@@ -109,12 +72,14 @@ export const styles = StyleSheet.create({
     lineHeight: 16,
   },
   selectionActionsRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     marginTop: 2,
   },
   selectPillButton: {
+    minHeight: touchSize,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -124,7 +89,7 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
   },
   selectPillText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   exportSummaryBar: {
@@ -145,9 +110,10 @@ export const styles = StyleSheet.create({
     fontWeight: '700',
   },
   summarySubCount: {
-    fontSize: 11,
+    fontSize: 12,
   },
   exportExecuteButton: {
+    minHeight: touchSize,
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 12,
@@ -182,12 +148,13 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
   retryButton: {
+    minHeight: touchSize,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
   },
   retryButtonText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   staleBanner: {
@@ -212,13 +179,14 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
   staleRefreshButton: {
+    minHeight: touchSize,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
     borderWidth: 1,
   },
   staleRefreshText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
 });

@@ -11,17 +11,16 @@ import { LayoutMotionView } from '@/components/feedback/motion-view';
  */
 
 import React, { useState, useCallback, useReducer } from 'react';
+import { Text } from '@/components/ui/app-text';
+import { TouchFeedback as TouchableOpacity } from '@/components/ui/touch-feedback';
 import {
   StyleSheet,
   View,
-  Text,
-  TouchableOpacity,
   ActivityIndicator,
-  Platform,
 } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { CardDepth, Colors, Type, Radius, touchSize } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useNetworkStatus } from '@/context/network-context';
 import { formatDateTime } from '@/utils/financial-formatters';
@@ -71,13 +70,7 @@ export function HomeWatchlistSection() {
   const handleToggleExpand = async () => {
     dispatchSwipeState({ type: 'dismiss' });
     setActionError(null);
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('action');
     if (isExpanded) {
       collapse();
     } else {
@@ -88,13 +81,7 @@ export function HomeWatchlistSection() {
   const handleOpenSearchModal = async () => {
     dispatchSwipeState({ type: 'dismiss' });
     setActionError(null);
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('open');
     if (isOffline) { setActionError('İzleme listesini değiştirmek için internet bağlantısı gerekli.'); return; }
     setIsSearchModalOpen(true);
   };
@@ -102,26 +89,14 @@ export function HomeWatchlistSection() {
   const handleNextPage = async () => {
     dispatchSwipeState({ type: 'dismiss' });
     setActionError(null);
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('selection');
     await nextPage();
   };
 
   const handlePrevPage = async () => {
     dispatchSwipeState({ type: 'dismiss' });
     setActionError(null);
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('selection');
     await prevPage();
   };
 
@@ -130,6 +105,7 @@ export function HomeWatchlistSection() {
       dispatchSwipeState({ type: 'dismiss' });
       setActionError(null);
       const result = await toggleWatchlistItem(instrumentId, false);
+      void Haptics.notificationAsync(result.success ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error);
       if (!result.success) {
         setActionError(result.error);
       }
@@ -171,7 +147,7 @@ export function HomeWatchlistSection() {
             accessibilityRole="button"
             accessibilityLabel="Tekrar Dene"
           >
-            <Text style={styles.retryBtnText}>Tekrar Dene</Text>
+            <Text style={[styles.retryBtnText, { color: theme.onAccent }]}>Tekrar Dene</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -183,7 +159,7 @@ export function HomeWatchlistSection() {
 
       {/* 4. Normal Watchlist Content Card */}
       {viewState.showContentList && (
-        <View style={[styles.container, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <View style={[styles.container, { backgroundColor: theme.surface, borderColor: theme.border }, CardDepth[isDark ? 'dark' : 'light'].standard]}>
           {/* Header Row: Title + Count Badge on left, Add Button on right */}
           <View style={styles.headerRow}>
             <View style={styles.titleGroup}>
@@ -412,7 +388,7 @@ const styles = StyleSheet.create({
     marginVertical: 6,
   },
   container: {
-    borderRadius: 18,
+    borderRadius: Radius.card,
     borderWidth: 1,
     padding: 16,
     gap: 12,
@@ -444,9 +420,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   retryBtnText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
-    color: '#FFFFFF',
   },
   headerRow: {
     flexDirection: 'row',
@@ -455,6 +430,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   titleGroup: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -462,8 +438,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   titleText: {
-    fontSize: 15,
-    fontWeight: '800',
+    ...Type.section,
     letterSpacing: -0.2,
     flexShrink: 1,
   },
@@ -474,10 +449,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   countBadgeText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   addIconBtn: {
+    minHeight: touchSize,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -541,7 +517,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   staleRefreshText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   pageErrorBanner: {
@@ -571,7 +547,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   pageErrorRetryText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   pageLoadingBar: {
@@ -586,7 +562,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   rowsList: {
-    gap: 8,
+    gap: 6,
   },
   paginationRow: {
     flexDirection: 'row',
@@ -615,7 +591,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   pageIndexText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '500',
   },
   footerToggleBtn: {

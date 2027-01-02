@@ -1,3 +1,4 @@
+import { DragSheet } from '@/components/ui/drag-sheet';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 /**
  * Lucrari — Calendar Event Detail Modal Component
@@ -13,10 +14,10 @@ import { useReducedMotion } from '@/hooks/use-reduced-motion';
  */
 
 import React, { useState } from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   Modal,
   TouchableOpacity,
   ScrollView,
@@ -27,7 +28,7 @@ import {
 } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { Colors, touchSize } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import {
   isAppleCalendarSupported,
@@ -74,7 +75,7 @@ export function EventDetailModal({
     if (!event.sourceUrl || !isSecureUrl) return;
     try {
       if (Platform.OS !== 'web') {
-        await Haptics.selectionAsync();
+        void Haptics.play('open');
       }
       const canOpen = await Linking.canOpenURL(event.sourceUrl);
       if (canOpen) {
@@ -87,30 +88,23 @@ export function EventDetailModal({
     }
   };
 
+  const dismiss = () => {
+    void Haptics.play('close');
+    onClose();
+  };
+
   const handleSingleAppleExport = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('confirm');
 
     setIsExporting(true);
     const result = await exportEventsToAppleCalendar([event]);
     setIsExporting(false);
 
     if (result.success) {
-      if (Platform.OS !== 'web') {
-        try {
-          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        } catch {
-          // Fallback
-        }
-      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
       Alert.alert(
-        'Apple Takvime Eklendi! ',
+        'Apple Takvime Eklendi!',
         `"${event.title}" olayı takviminize başarıyla kaydedildi.`,
         [
           {
@@ -136,10 +130,10 @@ export function EventDetailModal({
       visible={visible}
       transparent
       animationType={reducedMotion ? 'none' : 'fade'}
-      onRequestClose={onClose}
+      onRequestClose={dismiss}
     >
       <View style={styles.modalOverlay}>
-        <View
+        <DragSheet onDismiss={dismiss}
           style={[
             styles.modalContentCard,
             { backgroundColor: theme.surface, borderColor: theme.border },
@@ -221,12 +215,12 @@ export function EventDetailModal({
 
             <TouchableOpacity
               style={[styles.closeButton, { backgroundColor: theme.surfaceElevated }]}
-              onPress={onClose}
+              onPress={dismiss}
               activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel="Kapat"
             >
-              <Text style={[styles.closeButtonText, { color: theme.textSecondary }]}>✕</Text>
+              <IconSymbol name="xmark" size={18} color={theme.textSecondary} />
             </TouchableOpacity>
           </View>
 
@@ -328,7 +322,7 @@ export function EventDetailModal({
                     <ActivityIndicator size="small" color={isDark ? '#171416' : '#FFFFFF'} />
                   ) : (
                     <>
-                      <Text style={styles.appleLogoIcon}></Text>
+                      <IconSymbol name="calendar" size={18} color={isDark ? '#171416' : '#FFFFFF'} />
                       <Text style={[styles.actionButtonPrimaryText, { color: isDark ? '#171416' : '#FFFFFF' }]}>
                         Apple Takvime Ekle
                       </Text>
@@ -354,7 +348,7 @@ export function EventDetailModal({
               )}
             </View>
           </ScrollView>
-        </View>
+        </DragSheet>
       </View>
     </Modal>
   );
@@ -364,16 +358,14 @@ const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.65)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
+    justifyContent: 'flex-end',
   },
   modalContentCard: {
     width: '100%',
     maxHeight: '85%',
-    borderRadius: 22,
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
     borderWidth: 1,
-    padding: 18,
+    paddingHorizontal: 18, paddingBottom: 36,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.25,
@@ -427,15 +419,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   closeButton: {
-    width: 28,
-    height: 28,
+    width: touchSize,
+    height: touchSize,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  closeButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
   },
   scrollContent: {
     gap: 14,
@@ -514,12 +502,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     borderWidth: 1,
-  },
-  appleLogoIcon: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    marginTop: -2,
   },
   actionButtonPrimaryText: {
     fontSize: 14,

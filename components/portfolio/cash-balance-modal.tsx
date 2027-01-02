@@ -1,12 +1,14 @@
+import { DragSheet } from '@/components/ui/drag-sheet';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { showSuccess } from '@/services/feedback/feedback-service';
 import React, { useState, useEffect } from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   Modal,
+  ScrollView,
   TextInput,
   TouchableOpacity,
   ActivityIndicator,
@@ -17,7 +19,7 @@ import {
   Keyboard,
 } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { Colors, Radius, touchSize } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { parseFinancialNumber } from '@/utils/financial-parser';
 
@@ -93,7 +95,8 @@ export function CashBalanceModal({
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.keyboardView}
           >
-            <View style={[styles.modalCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <DragSheet onDismiss={onClose} confirm locked={isSubmitting} style={[styles.modalCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
               {/* Header */}
               <View style={styles.headerRow}>
                 <View style={styles.headerTitleGroup}>
@@ -104,7 +107,7 @@ export function CashBalanceModal({
                     Nakit Tutarını Düzenle
                   </Text>
                 </View>
-                <TouchableOpacity onPress={onClose} hitSlop={10} disabled={isSubmitting}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Kapat" onPress={onClose} hitSlop={14} disabled={isSubmitting}>
                   <IconSymbol size={20} name="xmark" color={theme.textMuted} />
                 </TouchableOpacity>
               </View>
@@ -200,7 +203,8 @@ export function CashBalanceModal({
                   )}
                 </TouchableOpacity>
               </View>
-            </View>
+            </ScrollView>
+            </DragSheet>
           </KeyboardAvoidingView>
         </View>
       </TouchableWithoutFeedback>
@@ -212,18 +216,18 @@ const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.65)',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
     alignItems: 'center',
-    padding: 20,
   },
   keyboardView: {
+    maxHeight: '100%', flexShrink: 1,
     width: '100%',
     maxWidth: 420,
   },
   modalCard: {
-    borderRadius: 20,
+    maxHeight: '95%', borderTopLeftRadius: Radius.sheet, borderTopRightRadius: Radius.sheet,
     borderWidth: 1,
-    padding: 24,
+    paddingHorizontal: 20, paddingBottom: 36,
   },
   headerRow: {
     flexDirection: 'row',
@@ -232,6 +236,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   headerTitleGroup: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -244,6 +249,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
+    flexShrink: 1,
     fontSize: 18,
     fontWeight: '700',
     letterSpacing: -0.3,
@@ -275,6 +281,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   textInput: {
+    minHeight: touchSize, fontVariant: ['tabular-nums'],
     flex: 1,
     fontSize: 16,
     fontWeight: '600',

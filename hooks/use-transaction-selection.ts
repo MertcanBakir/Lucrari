@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { Platform } from 'react-native';
 
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { searchInstrumentsDetailed, type InstrumentWithPrice } from '@/services/portfolio/instrument-service';
@@ -224,13 +223,7 @@ export function useTransactionSelection({ visible, initialType, positions, inten
   };
 
   const handleSelectTxType = (type: TxModeType) => {
-    if (Platform.OS !== 'web') {
-      try {
-        Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    if (type !== txType) void Haptics.play('selection');
     setTxType(type);
     intentRef.current = null;
     setTxSearchQuery('');
@@ -253,24 +246,12 @@ export function useTransactionSelection({ visible, initialType, positions, inten
   };
 
   const handleSelectCategory = (cat: ExtendedMarketType) => {
-    if (Platform.OS !== 'web') {
-      try {
-        Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    if (cat !== txCategory) void Haptics.play('selection');
     setTxCategory(cat);
   };
 
   const handleSelectInstrument = (inst: InstrumentWithPrice) => {
-    if (Platform.OS !== 'web') {
-      try {
-        Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    if (inst.id !== selectedInstrument?.id) void Haptics.play('selection');
     setSelectedInstrument(inst);
     setPriceInput(inst.hasPrice && inst.price !== null ? formatTradePrice(inst.price, inst.market) : '');
 
@@ -284,13 +265,7 @@ export function useTransactionSelection({ visible, initialType, positions, inten
   };
 
   const handleQuickPercentage = (pct: number) => {
-    if (Platform.OS !== 'web') {
-      try {
-        Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    if (maxOwnedQuantity > 0) void Haptics.play('selection');
     if (maxOwnedQuantity <= 0) return;
     const computedQty = pct === 100 ? maxOwnedQuantity : Number(((maxOwnedQuantity * pct) / 100).toFixed(12));
     setQuantityInput(String(computedQty));

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { exportEventsToAppleCalendar, openAppleCalendar } from '@/services/calendar/apple-calendar-service';
 import { reconcileExportSelection, type FilteredCalendarDataResult, type CalendarEventViewModel } from '@/utils/calendar-event-filter';
@@ -45,23 +45,17 @@ export function useCalendarExport(
   };
 
   const selectAllMonth = async () => {
-    if (Platform.OS !== 'web') {
-      try { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch { /* Fallback */ }
-    }
+    void Haptics.play('action');
     setSelectedExportDates(new Set(allEventDateKeysInMonth));
   };
 
   const clearExportSelection = async () => {
-    if (Platform.OS !== 'web') {
-      try { await Haptics.selectionAsync(); } catch { /* Fallback */ }
-    }
+    void Haptics.play('selection');
     clearSelection();
   };
 
   const toggleExportMode = async () => {
-    if (Platform.OS !== 'web') {
-      try { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch { /* Fallback */ }
-    }
+    void Haptics.play('toggle');
     if (isExportMode) {
       setIsExportMode(false);
       clearSelection();
@@ -78,20 +72,16 @@ export function useCalendarExport(
       return;
     }
 
-    if (Platform.OS !== 'web') {
-      try { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch { /* Fallback */ }
-    }
+    void Haptics.play('confirm');
 
     setIsExporting(true);
     const result = await exportEventsToAppleCalendar(eventsToExport);
     setIsExporting(false);
 
     if (result.success) {
-      if (Platform.OS !== 'web') {
-        try { await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch { /* Fallback */ }
-      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       Alert.alert(
-        'Apple Takvime Eklendi! ',
+        'Apple Takvime Eklendi!',
         `${result.addedCount} finansal olay mevcut Apple Takviminize aktarıldı.`,
         [
           { text: 'Apple Takvimi Aç', onPress: () => openAppleCalendar(selectedDate) },

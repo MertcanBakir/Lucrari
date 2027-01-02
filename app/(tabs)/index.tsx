@@ -2,10 +2,10 @@ import { useHomeCalendarNavigation } from '@/hooks/use-home-calendar-navigation'
 import { styles } from '@/components/calendar/home-styles';
 import { useLocalSearchParams } from 'expo-router';
 import React, { useMemo } from 'react';
+import { Text } from '@/components/ui/app-text';
+import { TouchFeedback as TouchableOpacity } from '@/components/ui/touch-feedback';
 import {
   View,
-  Text,
-  TouchableOpacity,
   ActivityIndicator,
   Image,
 } from 'react-native';
@@ -191,19 +191,13 @@ export default function HomeScreen() {
               style={styles.headerLogoImage}
               resizeMode="contain"
             />
+            <View style={styles.brandCopy}>
+              <Text accessibilityRole="header" style={[styles.appTitle, { color: theme.text }]}>Lucrari</Text>
+              <Text style={[styles.subtitle, { color: theme.textSecondary }]}>Finansal Takvim</Text>
+            </View>
           </View>
         }>
         {isOffline && <Text style={{ color: theme.text, padding: 12 }}>Çevrimdışı: Takvim ve listeler son kaydedilen verileri gösteriyor.{calendarSyncedAt ? ` Son güncelleme: ${formatDateTime(calendarSyncedAt)}` : ' Kayıtlı takvim verisi yok.'}</Text>}
-        {/* Screen Title & Executive Badge */}
-        <View style={styles.titleContainer}>
-          <View>
-            <Text style={[styles.appTitle, { color: theme.text }]}>Lucrari</Text>
-            <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-              Finansal Takvim & Piyasa Analizi
-            </Text>
-          </View>
-        </View>
-
         {/* Apple Calendar Export Mode Controls (iOS Exclusive) */}
         {isAppleSupported && (
           <View style={styles.appleSyncSection}>
@@ -217,19 +211,12 @@ export default function HomeScreen() {
                 activeOpacity={0.7}
               >
                 <View style={styles.appleButtonLeft}>
-                  <Text style={styles.appleLogoIcon}></Text>
+                  <IconSymbol name="calendar" size={18} color={theme.tint} />
                   <Text style={[styles.appleButtonTitle, { color: theme.text }]}>
                     Apple Takvime Aktar
                   </Text>
                 </View>
-                <View
-                  style={[
-                    styles.appleBadge,
-                    { backgroundColor: theme.tintMuted, borderColor: theme.tintBorder },
-                  ]}
-                >
-                  <Text style={[styles.appleBadgeText, { color: theme.tint }]}>Seç & Aktar</Text>
-                </View>
+                <IconSymbol name="chevron.right" size={14} color={theme.tint} />
               </TouchableOpacity>
             ) : (
               <View style={styles.exportModeGroup}>
@@ -242,7 +229,7 @@ export default function HomeScreen() {
                 >
                   <View style={styles.selectionBannerHeader}>
                     <View style={styles.bannerTitleGroup}>
-                      <Text style={styles.bannerAppleIcon}></Text>
+                      <IconSymbol name="calendar" size={18} color={theme.tint} />
                       <Text style={[styles.selectionBannerTitle, { color: theme.text }]}>
                         Apple Takvim Aktarım Modu
                       </Text>
@@ -333,7 +320,7 @@ export default function HomeScreen() {
                         ]}
                       >
                         {eventsToExport.length > 0
-                          ? ` Takvime Ekle (${eventsToExport.length})`
+                          ? `Takvime Ekle (${eventsToExport.length})`
                           : 'Gün Seçin'}
                       </Text>
                     )}
@@ -366,7 +353,7 @@ export default function HomeScreen() {
               onPress={() => refetchOwnership()}
               activeOpacity={0.8}
             >
-              <Text style={[styles.retryButtonText, { color: '#FFFFFF' }]}>Tekrar Dene</Text>
+              <Text style={[styles.retryButtonText, { color: theme.onAccent }]}>Tekrar Dene</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -384,7 +371,7 @@ export default function HomeScreen() {
               onPress={() => refetchWatchlist()}
               activeOpacity={0.8}
             >
-              <Text style={[styles.retryButtonText, { color: '#FFFFFF' }]}>Tekrar Dene</Text>
+              <Text style={[styles.retryButtonText, { color: theme.onAccent }]}>Tekrar Dene</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -402,7 +389,7 @@ export default function HomeScreen() {
               onPress={() => { void refetchCalendar(); if (isEconomicNotification) void notificationPreferences.reload(); }}
               activeOpacity={0.8}
             >
-              <Text style={[styles.retryButtonText, { color: '#FFFFFF' }]}>Tekrar Dene</Text>
+              <Text style={[styles.retryButtonText, { color: theme.onAccent }]}>Tekrar Dene</Text>
             </TouchableOpacity>
           </View>
         )}

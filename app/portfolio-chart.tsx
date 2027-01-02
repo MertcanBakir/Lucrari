@@ -1,5 +1,8 @@
+import { usePullRefresh } from '@/components/feedback/pull-refresh';
+import { haptics } from '@/services/feedback/haptics';
 import React, { useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/auth-context';
@@ -41,24 +44,26 @@ function PortfolioChartSession() {
   const retry = () => { if (!userId) void retryAuth(); else refresh(); };
   const optionStyle = (active: boolean) => [styles.option, { backgroundColor: active ? theme.tint : theme.surfaceElevated, borderColor: active ? theme.tint : theme.border }];
   const optionText = (active: boolean) => ({ color: active ? colorScheme === 'dark' ? '#171416' : '#fff' : theme.textSecondary, fontWeight: '600' as const });
+  const manual = usePullRefresh(isLoading, refresh, !!error || isStale, theme.tint);
   return <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
+      {manual.indicator}
     <View style={styles.header}>
       <TouchableOpacity onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Geri dön" style={styles.back}><IconSymbol name="chevron.left" size={20} color={theme.text} /></TouchableOpacity>
       <View style={styles.heading}><Text style={[styles.title, { color: theme.text }]}>Portföy Grafiği</Text><Text style={{ color: theme.textSecondary }}>{name || 'Yatırım geçmişiniz'}</Text></View>
-      <TouchableOpacity onPress={() => { if (currency === 'TRY') setBenchmarks(items => items.filter(item => item !== 'USDTRY')); setCurrency(c => c === 'TRY' ? 'USD' : 'TRY'); }} accessibilityRole="button" accessibilityLabel="Grafik para birimini değiştir" style={optionStyle(true)}>
+      <TouchableOpacity onPress={() => { void haptics.play('toggle'); if (currency === 'TRY') setBenchmarks(items => items.filter(item => item !== 'USDTRY')); setCurrency(c => c === 'TRY' ? 'USD' : 'TRY'); }} accessibilityRole="button" accessibilityLabel="Grafik para birimini değiştir" style={optionStyle(true)}>
         <Text style={optionText(true)}>{currency === 'TRY' ? '₺ TL' : '$ USD'}</Text>
       </TouchableOpacity>
     </View>
-    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={isLoading && points.length > 0} onRefresh={refresh} tintColor={theme.tint} />}>
+    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={isLoading && points.length > 0} onRefresh={manual.pull} tintColor={theme.tint} colors={[theme.tint]} />}>
       <MarketFilterChips activeMarket={market} onSelectMarket={setMarket} />
-      <View style={styles.row}>{(['VALUE', 'PNL', 'RETURN'] as const).map(type => <TouchableOpacity key={type} onPress={() => setMetric(type)} accessibilityRole="button" accessibilityState={{ selected: metric === type }} style={[optionStyle(metric === type), styles.metric]}>
+      <View style={styles.row}>{(['VALUE', 'PNL', 'RETURN'] as const).map(type => <TouchableOpacity key={type} onPress={() => { if (metric !== type) void haptics.play('selection'); setMetric(type); }} accessibilityRole="button" accessibilityState={{ selected: metric === type }} style={[optionStyle(metric === type), styles.metric]}>
         <Text style={optionText(metric === type)}>{type === 'VALUE' ? 'Portföy Değeri' : type === 'PNL' ? 'Kâr / Zarar' : 'Getiri %'}</Text>
       </TouchableOpacity>)}</View>
       <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         {metric === 'RETURN' ? comparison.loading ? <View style={styles.empty}><ActivityIndicator color={theme.tint} /></View> : comparison.points.some(p => p.portfolio !== null) ? <ComparisonChart key={`${currency}:${market}:${range}`} points={comparison.points} selected={benchmarks} /> : <View style={styles.empty}><Text style={{ color: theme.textSecondary }}>{comparison.error ? 'Karşılaştırma yüklenemedi. Daha kısa bir dönem seçip tekrar deneyin.' : 'Getiri için yeterli değerleme verisi yok.'}</Text></View> : isLoading && !points.length ? <View style={styles.empty}><ActivityIndicator color={theme.tint} /><Text style={{ color: theme.textSecondary }}>Grafik yükleniyor…</Text></View>
           : hasValue ? <PortfolioLineChart key={`${currency}:${market}:${range}:${metric}`} points={points} currency={currency} metric={metric} />
           : <View style={styles.empty}><IconSymbol name="chart.line.uptrend.xyaxis" size={32} color={theme.textMuted} /><Text style={[styles.emptyTitle, { color: theme.text }]}>{error ? 'Grafik yüklenemedi' : 'Bu seçim için grafik verisi yok'}</Text><Text style={[styles.note, { color: theme.textSecondary }]}>{points.some(p => p.missingMarketPnl) ? 'Bu piyasanın toplam kâr/zarar geçmişi yeni günlük kayıtlarla başlayacak.' : points.some(p => p.missingFx) ? 'Bu dönem için geçmiş dolar kuru bulunamadı. TL görünümünü deneyebilirsiniz.' : 'Farklı bir tarih aralığı veya piyasa seçebilirsiniz. Yeni kayıtlar otomatik olarak eklenecek.'}</Text></View>}
-        <View style={styles.ranges}>{CHART_RANGES.map(item => <TouchableOpacity key={item.id} onPress={() => setRange(item.id)} accessibilityRole="button" accessibilityLabel={`Dönem: ${item.label}`} accessibilityState={{ selected: range === item.id }} style={optionStyle(range === item.id)}><Text style={optionText(range === item.id)}>{item.label}</Text></TouchableOpacity>)}</View>
+        <View style={styles.ranges}>{CHART_RANGES.map(item => <TouchableOpacity key={item.id} onPress={() => { if (range !== item.id) void haptics.play('selection'); setRange(item.id); }} accessibilityRole="button" accessibilityLabel={`Dönem: ${item.label}`} accessibilityState={{ selected: range === item.id }} style={optionStyle(range === item.id)}><Text style={optionText(range === item.id)}>{item.label}</Text></TouchableOpacity>)}</View>
       </View>
       {metric === 'RETURN' && <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}><Text style={[styles.returnTitle, { color: theme.text }]}>Karşılaştırma ekle</Text><View style={styles.ranges}>{BENCHMARKS.filter(item => currency === 'TRY' || item.id !== 'USDTRY').map(item => <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityState={{ selected: benchmarks.includes(item.id) }} onPress={() => setBenchmarks(existing => existing.includes(item.id) ? existing.filter(x => x !== item.id) : existing.length < 3 ? [...existing, item.id] : existing)} style={optionStyle(benchmarks.includes(item.id))}><Text style={optionText(benchmarks.includes(item.id))}>{item.label}</Text></TouchableOpacity>)}</View><Text style={[styles.note, { color: theme.textMuted }]}>En fazla üç karşılaştırma seçilebilir. Nakit hariç yaklaşık getiri gösterilir. Eksik verilerde en son kesintisiz dönem baz alınır; başlangıç tarihi grafikte görülür. Enflasyon, açıklanan TÜFE endeksinin değişimidir.</Text></View>}
       <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>

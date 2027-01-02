@@ -6,6 +6,7 @@ import Constants from 'expo-constants';
 import * as Haptics from 'expo-haptics';
 import * as SplashScreen from 'expo-splash-screen';
 import RootLayout from '@/app/_layout';
+import { useFonts } from 'expo-font';
 import TabLayout from '@/app/(tabs)/_layout';
 import MenuScreen from '@/app/(tabs)/menu';
 import { useAuth } from '@/context/auth-context';
@@ -23,6 +24,7 @@ jest.mock('expo-splash-screen', () => ({
   preventAutoHideAsync: jest.fn().mockResolvedValue(undefined), hideAsync: jest.fn().mockResolvedValue(undefined), setOptions: jest.fn(),
 }));
 const mockPush = jest.fn();
+jest.mock('expo-font', () => ({ useFonts: jest.fn(() => [true, null]) }));
 jest.mock('expo-router', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
   const Stack = Object.assign(({ children }: React.PropsWithChildren) => children, {
@@ -61,7 +63,7 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
-it('waits for auth before hiding splash and registers each root route', () => {
+it('keeps the native splash until auth is ready and dismisses it only once', () => {
   setAuth(false);
   const view = render(<RootLayout />);
   expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
@@ -69,14 +71,29 @@ it('waits for auth before hiding splash and registers each root route', () => {
     expect(screen.getByText(route)).toBeOnTheScreen();
   }
   expect(screen.queryByText('modal')).toBeNull();
+  expect(screen.queryByTestId('launch-screen')).toBeNull();
   setAuth(true);
+  view.rerender(<RootLayout />);
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+  setAuth(false);
+  view.rerender(<RootLayout />);
+  setAuth(true);
+  view.rerender(<RootLayout />);
+  expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+});
+
+it('waits for local fonts and releases the splash on a font load error', () => {
+  jest.mocked(useFonts).mockReturnValueOnce([false, null]);
+  const view = render(<RootLayout />);
+  expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
+  jest.mocked(useFonts).mockReturnValueOnce([false, new Error('font unavailable')]);
   view.rerender(<RootLayout />);
   expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
 });
 
 it('registers the four tab labels', () => {
   render(<TabLayout />);
-  for (const tab of ['Yatırımlarım', 'Home', 'Agent', 'Menü']) expect(screen.getByText(tab)).toBeOnTheScreen();
+  for (const tab of ['Portföy', 'Ana Sayfa', 'Analiz', 'Menü']) expect(screen.getByText(tab)).toBeOnTheScreen();
 });
 
 it('changes theme on request and resets only after confirmation', async () => {
@@ -159,7 +176,7 @@ it('registers the dark theme tab bar on Android', () => {
   jest.replaceProperty(Platform, 'OS', 'android');
   theme.mockReturnValue({ colorScheme: 'dark' } as ReturnType<typeof useAppTheme>);
   render(<TabLayout />);
-  expect(screen.getByText('Yatırımlarım')).toBeOnTheScreen();
+  expect(screen.getByText('Portföy')).toBeOnTheScreen();
 });
 
 it('opens notification preferences from the menu', () => {
@@ -169,7 +186,7 @@ it('opens notification preferences from the menu', () => {
 });
 
 it('configures a short fade for the native splash transition', () => {
-  expect(initialSplashOptions).toEqual({ duration: 300, fade: true });
+  expect(initialSplashOptions).toEqual({ duration: 140, fade: true });
 });
 
 

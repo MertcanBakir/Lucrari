@@ -5,7 +5,8 @@
  */
 
 import React, { memo } from 'react';
-import { StyleSheet, View, Text } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { StyleSheet, View } from 'react-native';
 import { useAppTheme } from '@/context/theme-context';
 import { Colors } from '@/constants/theme';
 

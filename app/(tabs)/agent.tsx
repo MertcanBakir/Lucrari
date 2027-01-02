@@ -1,11 +1,14 @@
+import { usePullRefresh } from '@/components/feedback/pull-refresh';
+import { haptics } from '@/services/feedback/haptics';
 import React, { useCallback, useMemo, useState } from 'react';
+import { LoadingSkeleton } from '@/components/feedback/loading-skeleton';
+import { Text } from '@/components/ui/app-text';
+import { TouchFeedback as TouchableOpacity } from '@/components/ui/touch-feedback';
 import {
   ActivityIndicator,
   FlatList,
   RefreshControl,
   StyleSheet,
-  Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,7 +28,7 @@ import { formatDateTime } from '@/utils/financial-formatters';
 
 const availabilityMessages = {
   checking: 'Sunucu durumu kontrol ediliyor…',
-  stopped: 'Sunucu kapalı. Analiz geçmişini görmek için sunucuyu Menü’den başlatın.',
+  stopped: 'Analiz servisi kapalı. Menüden başlatabilirsin.',
   pending: 'Sunucu açılıyor. API hazır olduğunda analizler yüklenecek.',
   stopping: 'Sunucu kapanıyor. Analiz istekleri durduruldu.',
   unreachable: 'API’ye henüz ulaşılamıyor. Sunucu durumunu yeniden kontrol edin.',
@@ -79,13 +82,13 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
     <View style={styles.headerContent}>
       <View>
         <View style={styles.titleRow}>
-          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>Agent</Text>
+          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>Analiz</Text>
           {apiReady && version && (
             <Text accessibilityLabel={`FinBotAgents sürümü ${version}`} numberOfLines={1}
               style={[styles.version, { color: theme.tint, backgroundColor: theme.tintMuted }]}>{version}</Text>
           )}
         </View>
-        <Text style={[styles.subtitle, { color: theme.textSecondary }]}>Finansal çoklu ajan analizleri</Text>
+        <Text style={[styles.subtitle, { color: theme.textSecondary }]}>FinBot ile finansal analiz</Text>
       </View>
 
       <View style={[styles.introCard, { backgroundColor: theme.surface, borderColor: theme.borderSubtle }]}>
@@ -100,7 +103,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
           accessibilityRole="button"
           accessibilityLabel="Yeni analiz oluştur"
           disabled={!canCreate}
-          onPress={() => setCreateOwner(analysis.userId)}
+          onPress={() => { void haptics.play('open'); setCreateOwner(analysis.userId); }}
           style={[styles.createButton, { backgroundColor: canCreate ? theme.tint : theme.disabledBg }]}
         >
           <IconSymbol name="plus" size={22} color={canCreate ? '#FFFFFF' : theme.disabledText} />
@@ -120,7 +123,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
 
       {needsRegisteredAccount && (
         <View style={[styles.alertCard, { backgroundColor: theme.surface, borderColor: theme.borderSubtle }]}>
-          <Text style={[styles.introTitle, { color: theme.text }]}>Agent için hesabınla giriş yap</Text>
+          <Text style={[styles.introTitle, { color: theme.text }]}>Analizlerini görmek için giriş yap</Text>
           <Text style={[styles.alertText, { color: theme.textSecondary }]}>
             Kayıtlı hesabınla API bağlantısı ekleyebilir ve analiz oluşturabilirsin.
           </Text>
@@ -168,7 +171,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
             accessibilityRole="button"
             accessibilityLabel={`Kullanılabilir AI modelleri, ${modelCount} model`}
             accessibilityState={{ expanded: isCatalogExpanded }}
-            onPress={() => setIsCatalogExpanded((expanded) => !expanded)}
+            onPress={() => { void haptics.play('selection'); setIsCatalogExpanded(expanded => !expanded); }}
             style={styles.modelHeading}
           >
             <Text style={[styles.modelTitle, { color: theme.text }]}>Kullanılabilir AI modelleri</Text>
@@ -255,10 +258,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
     if (analysis.isAccessDenied) return null;
     if (!analysis.isAuthReady || !analysis.isAuthenticated || analysis.isHistoryLoading) {
       return analysis.isHistoryLoading ? (
-        <View style={styles.centerState}>
-          <ActivityIndicator color={theme.tint} />
-          <Text style={[styles.stateText, { color: theme.textSecondary }]}>Analiz geçmişi yükleniyor…</Text>
-        </View>
+        <LoadingSkeleton label="Analizlerin yükleniyor…" />
       ) : null;
     }
     if (analysis.historyError) {
@@ -281,7 +281,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
         <TouchableOpacity
           accessibilityRole="button"
           disabled={!canCreate}
-          onPress={() => setCreateOwner(analysis.userId)}
+          onPress={() => { void haptics.play('open'); setCreateOwner(analysis.userId); }}
           style={[styles.emptyAction, { backgroundColor: canCreate ? theme.tint : theme.disabledBg }]}
         >
           <Text style={[styles.emptyActionText, { color: canCreate ? '#FFFFFF' : theme.disabledText }]}>Yeni Analiz</Text>
@@ -306,18 +306,20 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
     return null;
   };
 
+  const manual = usePullRefresh(isRefreshing, apiReady ? analysis.refreshDashboard : refreshAvailability, !!analysis.historyError || !!analysis.providersError, theme.tint);
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
+      {manual.indicator}
       <FlatList<AnalysisRecord>
         data={displayedHistory}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => <AnalysisHistoryCard item={item} onPress={() => analysis.openAnalysis(item)} />}
+        renderItem={({ item }) => <AnalysisHistoryCard item={item} onPress={() => { void haptics.play('open'); return analysis.openAnalysis(item); }} />}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={renderEmpty}
         ListFooterComponent={renderFooter}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={apiReady ? analysis.refreshDashboard : refreshAvailability} tintColor={theme.tint} />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={manual.pull} tintColor={theme.tint} colors={[theme.tint]} />}
         onEndReached={() => {
           if (analysis.hasMoreHistory) analysis.loadMoreHistory();
         }}
@@ -361,7 +363,7 @@ function AgentSessionScreen({ isGuest }: { isGuest: boolean }) {
         report={analysis.selectedReport}
         isLoading={analysis.isSelectedLoading}
         error={analysis.selectedError}
-        onClose={analysis.closeAnalysis}
+        onClose={() => { void haptics.play('close'); analysis.closeAnalysis(); }}
         onRefresh={apiReady ? analysis.refreshSelected : undefined}
       />
     </SafeAreaView>
@@ -374,13 +376,13 @@ const styles = StyleSheet.create({
   headerContent: { gap: 14, paddingTop: 10, paddingBottom: 12 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   version: { flexShrink: 1, overflow: 'hidden', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, fontSize: 12, fontWeight: '700' },
-  title: { fontSize: 31, fontWeight: '900', letterSpacing: -0.7 },
+  title: { fontSize: 28, fontWeight: '700', letterSpacing: -0.6 },
   subtitle: { fontSize: 14, marginTop: 2 },
   introCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 18, padding: 15 },
   agentIcon: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   introCopy: { flex: 1, gap: 3 },
   introTitle: { fontSize: 15.5, fontWeight: '800' },
-  introText: { fontSize: 12.5, lineHeight: 18 },
+  introText: { fontSize: 13, lineHeight: 18 },
   createButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   alertCard: { borderWidth: 1, borderRadius: 14, padding: 13, gap: 8 },
   alertText: { fontSize: 13, lineHeight: 19 },
@@ -394,17 +396,17 @@ const styles = StyleSheet.create({
   modelGroupTitle: { fontSize: 13, fontWeight: '800' },
   modelCatalog: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   modelCatalogItem: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 7 },
-  modelCatalogText: { fontSize: 11.5, fontWeight: '700' },
+  modelCatalogText: { fontSize: 12, fontWeight: '700' },
   sectionHeading: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 6 },
-  sectionTitle: { fontSize: 20, fontWeight: '800' },
-  sectionSubtitle: { fontSize: 12.5, marginTop: 2 },
+  sectionTitle: { fontSize: 18, fontWeight: '600' },
+  sectionSubtitle: { fontSize: 13, marginTop: 2 },
   centerState: { alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 28 },
   stateText: { fontSize: 13 },
   emptyCard: { alignItems: 'center', borderWidth: 1, borderRadius: 18, padding: 24, gap: 9 },
   emptyTitle: { fontSize: 17, fontWeight: '800', textAlign: 'center' },
   emptyText: { fontSize: 13, lineHeight: 19, textAlign: 'center' },
   emptyAction: { marginTop: 4, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 11 },
-  emptyActionText: { fontSize: 13, fontWeight: '800' },
+  emptyActionText: { fontSize: 15, fontWeight: '800' },
   separator: { height: 10 },
   footer: { paddingVertical: 22 },
   footerError: { borderWidth: 1, borderRadius: 14, padding: 13, gap: 7, marginTop: 10 },

@@ -6,13 +6,12 @@
  */
 
 import React, { memo, useCallback } from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   TextInput,
   Pressable,
-  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { haptics as Haptics } from '@/services/feedback/haptics';
@@ -47,24 +46,12 @@ export const PortfolioActivityHeader = memo(function PortfolioActivityHeader({
   const theme = Colors[isDark ? 'dark' : 'light'];
 
   const handleBack = useCallback(async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('close');
     router.back();
   }, [router]);
 
   const handleClearSearch = useCallback(async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('selection');
     onSearchChange('');
   }, [onSearchChange]);
 

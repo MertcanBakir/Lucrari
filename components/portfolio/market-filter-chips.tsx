@@ -7,9 +7,11 @@ import { MotionView } from '@/components/feedback/motion-view';
  */
 
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, ScrollView, Platform } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { TouchFeedback as TouchableOpacity } from '@/components/ui/touch-feedback';
+import { StyleSheet, ScrollView } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
-import { Colors } from '@/constants/theme';
+import { Colors, touchSize } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import type { ExtendedMarketType } from '@/types/database';
 
@@ -34,13 +36,7 @@ export function MarketFilterChips({ activeMarket, onSelectMarket }: MarketFilter
 
   const handlePress = async (marketId: ExtendedMarketType) => {
     if (marketId === activeMarket) return;
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('selection');
     onSelectMarket(marketId);
   };
 
@@ -64,6 +60,8 @@ export function MarketFilterChips({ activeMarket, onSelectMarket }: MarketFilter
                 },
               ]}
               onPress={() => handlePress(tab.id)}
+              accessibilityRole="button" accessibilityState={{ selected: isSelected }}
+              animateColor
               activeOpacity={0.7}
             >
               <Text
@@ -91,13 +89,14 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   marketTabPill: {
+    minHeight: touchSize, justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1,
   },
   marketTabLabel: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
   },
 });

@@ -6,13 +6,12 @@
  */
 
 import React from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   TouchableOpacity,
   ActivityIndicator,
-  Platform,
 } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { haptics as Haptics } from '@/services/feedback/haptics';
@@ -32,13 +31,7 @@ export function SystemHealthMenuItem() {
   const { report, isLoading, error } = useSystemHealth();
 
   const handlePress = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('navigation');
     router.push('/system-health' as Href);
   };
 

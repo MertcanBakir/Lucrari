@@ -1,6 +1,8 @@
+import { usePullRefresh } from '@/components/feedback/pull-refresh';
 import { useNetworkStatus } from '@/context/network-context';
 import { useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -45,8 +47,10 @@ export default function AgentHealthScreen() {
     }
   };
 
+  const manual = usePullRefresh(pullRefreshing, onPullRefresh, health.status !== 'online' && health.status !== 'stopped', theme.tint);
   return (
     <View style={[styles.container, { backgroundColor: theme.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      {manual.indicator}
       <View style={[styles.header, { borderBottomColor: theme.borderSubtle }]}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Geri Dön" onPress={() => router.back()}
           style={[styles.button, { backgroundColor: theme.surfaceHighlight }]}>
@@ -56,7 +60,7 @@ export default function AgentHealthScreen() {
         <View style={styles.headerSpacer} />
       </View>
       <ScrollView contentContainerStyle={styles.content} refreshControl={
-        <RefreshControl refreshing={pullRefreshing} onRefresh={() => { void onPullRefresh(); }} tintColor={theme.tint} />
+        <RefreshControl refreshing={pullRefreshing} onRefresh={manual.pull} tintColor={theme.tint} colors={[theme.tint]} />
       }>
         {!isOffline && <ServerManagementCard server={health.server} />}
         <Text accessibilityLiveRegion="polite" style={[styles.status, { color: health.status === 'unreachable' ? theme.negative : theme.text }]}>
