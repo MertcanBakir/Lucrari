@@ -1,3 +1,4 @@
+import { DragSheet } from '@/components/ui/drag-sheet';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 /**
  * Lucrari — Watchlist Search & Add Modal Component
@@ -17,12 +18,12 @@ import { useReducedMotion } from '@/hooks/use-reduced-motion';
  */
 
 import React, { useState, useEffect } from 'react';
+import { Text } from '@/components/ui/app-text';
+import { TouchFeedback as TouchableOpacity } from '@/components/ui/touch-feedback';
 import {
   StyleSheet,
   View,
-  Text,
   TextInput,
-  TouchableOpacity,
   Modal,
   KeyboardAvoidingView,
   Platform,
@@ -34,7 +35,7 @@ import {
 } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { Colors, Type, touchSize } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { formatCurrency, formatPercentage } from '@/utils/financial-formatters';
 import { useWatchlistCatalogSearch } from '@/hooks/use-watchlist-catalog-search';
@@ -96,13 +97,7 @@ export function WatchlistSearchModal({
 
   const handleCategoryPress = async (cat: ExtendedMarketType) => {
     setMutationError(null);
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    if (cat !== activeCategory) void Haptics.play('selection');
     setActiveCategory(cat);
   };
 
@@ -110,14 +105,8 @@ export function WatchlistSearchModal({
     if (pendingInstrumentIds.has(instrumentId) || isMembershipLoading) return;
 
     const isCurrentlyWatched = watchedInstrumentIds.has(instrumentId);
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      } catch {
-        // Fallback
-      }
-    }
     const res = await onToggleWatchlist(instrumentId, !isCurrentlyWatched);
+    void Haptics.notificationAsync(res.success ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error);
     if (!res.success) {
       setMutationError(res.error);
     } else {
@@ -145,7 +134,7 @@ export function WatchlistSearchModal({
           style={styles.modalKeyboardAvoid}
           pointerEvents="box-none"
         >
-          <View
+          <DragSheet onDismiss={handleClose}
             style={[
               styles.modalContainer,
               { backgroundColor: theme.surface, borderColor: theme.border },
@@ -160,7 +149,7 @@ export function WatchlistSearchModal({
 
               <TouchableOpacity
                 style={[styles.closeButton, { backgroundColor: theme.surfaceElevated }]}
-                onPress={handleClose}
+                hitSlop={8} onPress={handleClose}
                 activeOpacity={0.7}
                 accessibilityRole="button"
                 accessibilityLabel="Arama modalını kapat"
@@ -277,7 +266,7 @@ export function WatchlistSearchModal({
                 clearButtonMode="while-editing"
               />
               {searchQuery.length > 0 && Platform.OS !== 'ios' && (
-                <TouchableOpacity onPress={() => setSearchQuery('')} activeOpacity={0.7}>
+                <TouchableOpacity hitSlop={12} accessibilityRole="button" accessibilityLabel="Aramayı temizle" onPress={() => setSearchQuery('')} activeOpacity={0.7}>
                   <IconSymbol size={16} name="xmark.circle.fill" color={theme.textMuted} />
                 </TouchableOpacity>
               )}
@@ -402,8 +391,10 @@ export function WatchlistSearchModal({
                                 : { backgroundColor: theme.surface, borderColor: theme.border },
                               isActionDisabled && { opacity: 0.6 },
                             ]}
+                            animateColor
                             onPress={() => handleToggleItem(item.id)}
                             disabled={isPending || isActionDisabled}
+                            accessibilityState={{ busy: isPending, selected: isWatched, disabled: isPending || isActionDisabled }}
                             activeOpacity={0.8}
                             accessibilityRole="button"
                             accessibilityLabel={
@@ -455,7 +446,7 @@ export function WatchlistSearchModal({
                   />
                 </View>
               )}
-            </View>
+            </DragSheet>
           </KeyboardAvoidingView>
         </View>
     </Modal>
@@ -476,7 +467,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderWidth: 1,
-    paddingTop: 18,
+    paddingTop: 0,
     paddingHorizontal: 16,
     paddingBottom: Platform.OS === 'ios' ? 36 : 24,
     maxHeight: 520,
@@ -656,20 +647,22 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   cardPriceRow: {
+    flexWrap: 'wrap', gap: 4,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 2,
   },
   cardPrice: {
-    fontSize: 13,
+    ...Type.digits, fontSize: 15,
     fontWeight: '700',
   },
   cardChange: {
-    fontSize: 11,
+    ...Type.digits, fontSize: 12,
     fontWeight: '700',
   },
   cardActionButton: {
+    minHeight: touchSize,
     paddingVertical: 7,
     borderRadius: 10,
     borderWidth: 1,

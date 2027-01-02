@@ -1,5 +1,7 @@
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import type { PropsWithChildren, ReactElement } from 'react';
+import { Spacing } from '@/constants/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native';
 import Animated, {
   interpolate,
@@ -12,7 +14,7 @@ import { ThemedView } from '@/components/themed-view';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useThemeColor } from '@/hooks/use-theme-color';
 
-const HEADER_HEIGHT = 250;
+const HEADER_HEIGHT = 112;
 
 type Props = PropsWithChildren<{
   headerImage: ReactElement;
@@ -25,6 +27,7 @@ export default function ParallaxScrollView({
   headerBackgroundColor,
 }: Props) {
   const reducedMotion = useReducedMotion();
+  const insets = useSafeAreaInsets();
   const backgroundColor = useThemeColor({}, 'background');
   const colorScheme = useColorScheme() ?? 'light';
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
@@ -55,6 +58,7 @@ export default function ParallaxScrollView({
       <Animated.View
         style={[
           styles.header,
+          { height: HEADER_HEIGHT + insets.top },
           { backgroundColor: headerBackgroundColor[colorScheme] },
           headerAnimatedStyle,
         ]}>
@@ -70,13 +74,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    height: HEADER_HEIGHT,
     overflow: 'hidden',
   },
   content: {
     flex: 1,
-    padding: 32,
-    gap: 16,
+    paddingHorizontal: Spacing.page,
+    paddingBottom: Spacing.section,
+    gap: Spacing.group,
     overflow: 'hidden',
   },
 });

@@ -1,3 +1,4 @@
+import { usePullRefresh } from '@/components/feedback/pull-refresh';
 import { useNetworkStatus } from '@/context/network-context';
 /**
  * Lucrari — Supabase Backend & Database Health Detail Screen
@@ -7,14 +8,13 @@ import { useNetworkStatus } from '@/context/network-context';
  */
 
 import React from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   TouchableOpacity,
   ScrollView,
   RefreshControl,
-  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,30 +33,14 @@ export default function SupabaseHealthScreen() {
   const isDark = colorScheme === 'dark';
   const theme = Colors[isDark ? 'dark' : 'light'];
 
-  const { isRefetching, refetch } = useSupabaseHealth();
+  const { isRefetching, refetch, error } = useSupabaseHealth();
 
   const handleBack = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('close');
     router.back();
   };
 
-  const handleManualRefresh = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      } catch {
-        // Fallback
-      }
-    }
-    await refetch();
-  };
-
+  const manual = usePullRefresh(isRefetching, refetch, !!error, theme.tint);
   return (
     <View
       style={[
@@ -68,6 +52,7 @@ export default function SupabaseHealthScreen() {
         },
       ]}
     >
+      {manual.indicator}
       {/* Header Bar */}
       <View style={[styles.headerBar, { borderBottomColor: theme.borderSubtle }]}>
         <TouchableOpacity
@@ -98,7 +83,7 @@ export default function SupabaseHealthScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
-            onRefresh={handleManualRefresh}
+            onRefresh={manual.pull}
             tintColor={theme.tint}
             colors={[theme.tint]}
           />

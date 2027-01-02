@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { StyleSheet, View } from 'react-native';
 import { LoadingSkeleton } from '@/components/feedback/loading-skeleton';
 import { PortfolioHeader } from '@/components/portfolio/portfolio-header';
 import { PortfolioSummaryCard } from '@/components/portfolio/portfolio-summary-card';

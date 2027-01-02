@@ -7,10 +7,10 @@
  */
 
 import React from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   TouchableOpacity,
   ActivityIndicator,
   Platform,
@@ -34,13 +34,7 @@ export function SupabaseHealthCard({ onRefreshCompleted }: SupabaseHealthCardPro
   const { report, isLoading, isRefetching, refetch, lastChecked } = useSupabaseHealth();
 
   const handleRefresh = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      } catch {
-        // Haptic not supported or failed
-      }
-    }
+    void Haptics.play('action');
     await refetch();
     onRefreshCompleted?.();
   };

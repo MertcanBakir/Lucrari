@@ -1,5 +1,7 @@
+import { haptics } from '@/services/feedback/haptics';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
@@ -32,7 +34,7 @@ export function AnalysisHealthMenuItem() {
     : visuals.background;
 
   return (
-    <TouchableOpacity onPress={() => router.push('/agent-health')} accessibilityRole="button" style={styles.row} accessible accessibilityLabel={`Agent servisi, ${visuals.label}`} accessibilityLiveRegion="polite">
+    <TouchableOpacity onPress={() => { void haptics.play('navigation'); router.push('/agent-health'); }} accessibilityRole="button" style={styles.row} accessible accessibilityLabel={`Agent servisi, ${visuals.label}`} accessibilityLiveRegion="polite">
       <View style={[styles.icon, { backgroundColor: iconBackground }]}>
         <IconSymbol name="brain.head.profile" size={18} color={visuals.color} />
       </View>

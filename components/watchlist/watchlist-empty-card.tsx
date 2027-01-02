@@ -6,8 +6,8 @@
  */
 
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Platform } from 'react-native';
-import { haptics as Haptics } from '@/services/feedback/haptics';
+import { Text } from '@/components/ui/app-text';
+import { StyleSheet, View, TouchableOpacity } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -20,17 +20,6 @@ export function WatchlistEmptyCard({ onOpenAddModal }: WatchlistEmptyCardProps) 
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const theme = Colors[isDark ? 'dark' : 'light'];
-
-  const handlePress = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      } catch {
-        // Fallback
-      }
-    }
-    onOpenAddModal();
-  };
 
   return (
     <View style={[styles.container, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -45,7 +34,7 @@ export function WatchlistEmptyCard({ onOpenAddModal }: WatchlistEmptyCardProps) 
 
       <TouchableOpacity
         style={[styles.ctaButton, { backgroundColor: theme.tint, borderColor: theme.tintPressed }]}
-        onPress={handlePress}
+        onPress={onOpenAddModal}
         activeOpacity={0.8}
         accessibilityRole="button"
         accessibilityLabel="İzleme Listesi Oluştur"

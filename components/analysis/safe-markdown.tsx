@@ -1,5 +1,6 @@
 import React from 'react';
-import { useWindowDimensions, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { useWindowDimensions, Linking, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 import { useAppTheme } from '@/context/theme-context';
@@ -139,20 +140,20 @@ export function SafeMarkdown({ source }: { source: string }) {
 
 const styles = StyleSheet.create({
   container: { gap: 14 },
-  heading: { fontWeight: '800', lineHeight: 26 },
+  heading: { fontWeight: '800', lineHeight: 29 },
   headingSpace: { marginTop: 10 },
-  body: { fontSize: 15, lineHeight: 23 },
+  body: { fontSize: 15, lineHeight: 25 },
   bold: { fontWeight: '800' },
   inlineCode: { fontFamily: 'monospace', fontSize: 14 },
   link: { textDecorationLine: 'underline', fontWeight: '600' },
   listRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  marker: { width: 22, fontSize: 15, lineHeight: 23, fontWeight: '700', textAlign: 'right' },
-  listContent: { flex: 1, fontSize: 15, lineHeight: 23 },
+  marker: { width: 22, fontSize: 15, lineHeight: 25, fontWeight: '700', textAlign: 'right' },
+  listContent: { flex: 1, fontSize: 15, lineHeight: 25 },
   quote: { borderLeftWidth: 3, paddingLeft: 12 },
   code: { borderRadius: 10, padding: 12 },
   codeText: { fontFamily: 'monospace', fontSize: 13, lineHeight: 19 },
   divider: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
   table: { borderWidth: 1, borderRadius: 10 },
   tableRow: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
-  tableCell: { padding: 10, fontSize: 13, lineHeight: 19, fontVariant: ['tabular-nums'] },
+  tableCell: { padding: 12, fontSize: 14, lineHeight: 22, fontVariant: ['tabular-nums'] },
 });

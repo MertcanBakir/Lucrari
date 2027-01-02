@@ -42,14 +42,22 @@ it('opens an external URL in the native in-app browser', async () => {
   await waitFor(() => expect(open).toHaveBeenCalledWith('https://example.com', { presentationStyle: 'automatic' }));
 });
 
-it('forwards the tab press-in event and gives tactile feedback on iOS', () => {
+it('forwards press-in and gives medium feedback only on a completed tab change', () => {
   jest.mocked(Haptics.impactAsync).mockClear();
   const onPressIn = jest.fn();
-  render(<HapticTab onPressIn={onPressIn}><Text>Takvim</Text></HapticTab>);
+  const onPress = jest.fn();
+  const view = render(<HapticTab onPress={onPress} onPressIn={onPressIn}><Text>Takvim</Text></HapticTab>);
   const event = { nativeEvent: {} };
   fireEvent(screen.getByText('Takvim'), 'pressIn', event);
   expect(onPressIn).toHaveBeenCalledWith(event);
+  expect(Haptics.impactAsync).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByText('Takvim'), event);
+  expect(onPress).toHaveBeenCalledWith(event);
+  view.rerender(<HapticTab accessibilityState={{ selected: true }} onPress={onPress}><Text>Takvim</Text></HapticTab>);
+  fireEvent.press(screen.getByText('Takvim'), event);
+  expect(onPress).toHaveBeenCalledTimes(2);
   expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+  expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Medium);
 });
 
 afterEach(() => {

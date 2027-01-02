@@ -14,8 +14,9 @@ Lucrari, bireysel yatırımcılar için geliştirilmiş, BIST ve küresel piyasa
 
 ## 2. Mimari Prensipler
 
-- **Teknoloji Standartları**: Vanilla CSS/StyleSheet yaklaşımı (TailwindCSS kullanılmaz), Google Fonts tipografisi, platforma duyarlı haptik geri bildirimler.
+- **Teknoloji Standartları**: Vanilla CSS/StyleSheet yaklaşımı (TailwindCSS kullanılmaz), yerel Inter yazı tipi, platforma duyarlı haptik geri bildirimler.
 - **Güvenlik ve İzolasyon**: Kullanıcı verileri Supabase RLS politikaları ile korunur. Kimlik doğrulama işlemleri merkezi `AuthContext` üzerinden yönetilir.
+- **Arayüz**: Renkler, yazı stilleri, boşluklar ve dokunma ölçüleri `constants/theme.ts` içinde tanımlıdır. `app/_layout.tsx`, `assets/fonts/` altındaki dört Inter kalınlığını `expo-font` ile yükler (SIL OFL 1.1). `components/ui/app-text.tsx` yükleme hatasında sistem yazı tipini korur. Fiyat ve getiri alanlarında eşit genişlikli rakamlar kullanılır.
 - **Tema Tercihi**: Menüde seçilen sistem/açık/koyu modu cihazda AsyncStorage ile saklanır ve uygulama yeniden açıldığında geri yüklenir. Native açılış ekranı cihazın sistem temasını kullanır.
 - **Sıfır Sahte Veri**: Sahte fiyatlar, sabitlenmiş (hardcoded) mock veriler veya tahmini değerler yerine daima Supabase kaynaklı gerçek finansal veriler kullanılır; eksik veriler güvenli durumlarla (fail-closed) ele alınır.
 - **Test Kapsamı**: Proje genelinde kritik finansal hesaplamalar (ağırlıklı ortalama maliyet, getiri, kur çevrimi, takvim eşleştirmeleri ve izleme listesi mutasyonları) kapsamlı birim ve entegrasyon testleriyle doğrulanır.
@@ -134,7 +135,7 @@ CI için canlı servis adresi, Expo hesabı veya GitHub Secret tanımlamak gerek
 ```text
 /
 ├── app/                  # Expo Router ekran ve sayfa hiyerarşisi
-│   ├── (tabs)/           # Alt sekme navigasyonu (Ana Sayfa, Yatırımlar, Menü)
+│   ├── (tabs)/           # Alt sekme navigasyonu (Portföy, Ana Sayfa, Analiz, Menü)
 │   └── _layout.tsx       # Kök layout ve tema sağlayıcıları
 ├── components/           # Yeniden kullanılabilir UI bileşenleri
 │   ├── calendar/         # Finansal takvim bileşenleri
@@ -239,7 +240,7 @@ Lucrari ana sayfasında (`app/(tabs)/index.tsx`), seçili gün olay listesinin a
 
 ## 9. Portföy Hareketleri (Portfolio Activity) Modeli
 
-Yatırımlar ekranında varlık tahsis bölümünün hemen altında, kullanıcıların geçmiş alış ve satış işlemlerini inceleyebilecekleri **Portföy Hareketleri** (`app/portfolio-activity.tsx`) modülü yer alır.
+Portföy ekranında varlık tahsis bölümünün hemen altında, kullanıcıların geçmiş alış ve satış işlemlerini inceleyebilecekleri **Portföy Hareketleri** (`app/portfolio-activity.tsx`) modülü yer alır.
 
 ### Temel Prensipler ve Güvenlik Sınırları
 - **`get_my_portfolio_activity` RPC Sözleşmesi**: İşlemler `auth.uid()` ve portföy sahipliği doğrulaması altındaki PostgreSQL RPC fonksiyonu üzerinden 4 parçalı keyset cursor (`occurred_at`, `created_at`, `source_kind`, `activity_id`) ile sayfalanır.
@@ -279,7 +280,7 @@ Sistem ve Veri Durumu ekranı `get_mobile_system_health` RPC’si üzerinden fiy
 
 ### Agent servisi ve sunucu kaynakları
 
-Agent sekmesi, EC2 erişilebilirken raporu olan son üç başarılı veya kısmi analizi otomatik olarak uygulamanın özel dosya alanına kaydeder. Sıralama bitiş zamanına göre yapılır; rapor ve liste kartı bilgileri birlikte saklanır. EC2 kapalıyken bu kayıtlar son eşitleme zamanı ile gösterilir ve analiz API'sine istek gönderilmez. Yeni kurulumda ilk çevrimiçi eşitlemeye kadar yerel rapor yoktur. Web hedefinde dosya önbelleği kullanılmaz. Hesaptan çıkınca veya hesap değişince kayıtlı raporlar temizlenir.
+Analiz sekmesi, EC2 erişilebilirken raporu olan son üç başarılı veya kısmi analizi otomatik olarak uygulamanın özel dosya alanına kaydeder. Sıralama bitiş zamanına göre yapılır; rapor ve liste kartı bilgileri birlikte saklanır. EC2 kapalıyken bu kayıtlar son eşitleme zamanı ile gösterilir ve analiz API'sine istek gönderilmez. Yeni kurulumda ilk çevrimiçi eşitlemeye kadar yerel rapor yoktur. Web hedefinde dosya önbelleği kullanılmaz. Hesaptan çıkınca veya hesap değişince kayıtlı raporlar temizlenir.
 
 Menüdeki **Agent servisi** kartı sunucu ve API durumunu gösterir. Kart `/agent-health` detay sayfasını açar. CPU yüzdesi, mantıksal çekirdek sayısı, örnekleme aralığı, bellek kullanımı (GiB), kullanılabilir bellek, kaynak örnekleme zamanı ve sistem çalışma süresi burada gösterilir.
 
@@ -293,21 +294,21 @@ Detay ekranındaki **FinBot sunucusu** kartı, analiz sunucusundan bağımsız `
 - `409 ANALYSIS_ACTIVE` bekleyen/çalışan analiz nedeniyle kapatmanın reddedildiğini gösterir. Backend’in kapatma öncesi iş kontrolü ve yeni analiz kabulünü engelleyen akışı değiştirilmez; mobil istemci bu kontrolleri atlamaz. Analiz ekranının mevcut yetki kuralları korunur.
 - Gerçek yetkili başlat/durdur döngüsü fiziksel cihazda ayrıca doğrulanmalıdır; otomatik testler canlı sunucuyu değiştirmez.
 
-Genel ve yetkili `/healthz` yanıtlarındaki isteğe bağlı `finbotagents_version` alanı çalışan FinBotAgents sürümünü belirtir. Agent başlığı ve detay ekranındaki FinBot sunucusu kartı bu değeri ortak durumdan okur. Menüde sürüm gösterilmez. Alan eksik veya boşsa ya da API erişilemiyorsa sürüm gizlenir. Sürüm için ek istek yapılmaz.
+Genel ve yetkili `/healthz` yanıtlarındaki isteğe bağlı `finbotagents_version` alanı çalışan FinBotAgents sürümünü belirtir. Analiz başlığı ve detay ekranındaki FinBot sunucusu kartı bu değeri ortak durumdan okur. Menüde sürüm gösterilmez. EC2 çalışıyor ve API hazırken genel yanıt sürüm içermiyorsa Analiz sekmesi arka planda bir kez yetkili `/healthz` sorgusu yapar. Yalnızca sürüm saklanır. Başarısız sorgu analizi engellemez. Sonraki genel kontroller boş sürüm döndürürse aynı hesap ve kesintisiz çalışma süresince bilinen sürüm korunur. Hesap değiştiğinde, sunucu durduğunda veya API erişimi kaybolduğunda sürüm temizlenir.
 
 Detay sorgusu mevcut Supabase oturumunun güncel access token'ıyla `GET /healthz` isteği yapar. Mevcut API istemcisi 401 yanıtında oturumu bir kez yeniler. Backend yalnız yapılandırılmış kişisel hesap sahibine detay verir. 403 yetki gereksinimi, geçersiz oturum ve bağlantı hatası ayrı gösterilir. Kaynak bilgisi olmayan eski/public sağlık yanıtları API erişimi olarak gösterilir.
 
-Kök yerleşimdeki `ServerManagementProvider` oturuma özel son durumu bellekte tutar. Açılış, menü ve Agent sekmesi devam eden genel kontrolü paylaşır. Menüye dönüldüğünde 60 saniyeden yeni kararlı sonuç kullanılır. Yenileme sırasında menü son durumu göstermeye devam eder. Hesap değişimi önbelleği temizler. Uygulama arka plana geçtiğinde istekler ve zamanlayıcılar iptal edilir. Geliştirme modunda `health.duration` kayıtları yönetim ve sağlık isteklerinin sürelerini milisaniye olarak ayrı gösterir.
+Kök yerleşimdeki `ServerManagementProvider` oturuma özel son durumu bellekte tutar. Açılış, menü ve Analiz sekmesi devam eden genel kontrolü paylaşır. Menüye dönüldüğünde 60 saniyeden yeni kararlı sonuç kullanılır. Yenileme sırasında menü son durumu göstermeye devam eder. Hesap değişimi önbelleği temizler. Uygulama arka plana geçtiğinde istekler ve zamanlayıcılar iptal edilir. Geliştirme modunda `health.duration` kayıtları yönetim ve sağlık isteklerinin sürelerini milisaniye olarak ayrı gösterir.
 
 Önce yönetim API’sinden EC2 durumu doğrulanır. `stopped`, `pending` ve `stopping` durumlarında sağlık isteği gönderilmez. EC2 çalışıyorsa genel kontrol public `/healthz` adresini kullanır. Detay ekranı odaktayken kaynaklar için yetkili sorgu yapılır. Kaynak yetkisi reddedilirse public sağlık ayrı doğrulanır. API hazır olduğunda her kontrolün tamamlanmasından 12 saniye sonra EC2 ve kaynaklar yeniden sorgulanır. Detaydan çıkıldığında kaynak takibi durur ve son servis durumu menüde kullanılabilir. Başarısız yenilemede eski kaynak sayıları gösterilmez.
 
-Agent sekmesi de analiz geçmişi, model kataloğu, bağlantılar, raporlar ve durum takibi için önce sunucu yönetim durumunu doğrular. `stopped`, `pending`, `stopping` veya doğrulanmamış durumda analiz API’sine istek göndermez ve yeni analiz oluşturmayı kapatır. `running` sonrasında public `/healthz` başarılı olunca verileri yükler; çalışan EC2 odaktayken 60 saniye arayla yeniden doğrulanır. Yönetim yetkisi `403` ile reddedilen diğer kullanıcılar için public sağlık kontrolü bir kez yapılır; başarılıysa mevcut analiz erişim kuralları uygulanır. Bu kullanıcıların EC2 kapalıyken public sağlık adresine tek istek göndermesini önlemek, backend’in salt okunur durumu ayrıca açmasını gerektirir. Ekran odağı/oturum değişince bekleyen okuma istekleri iptal edilir.
+Analiz sekmesi de analiz geçmişi, model kataloğu, bağlantılar, raporlar ve durum takibi için önce sunucu yönetim durumunu doğrular. `stopped`, `pending`, `stopping` veya doğrulanmamış durumda analiz API’sine istek göndermez ve yeni analiz oluşturmayı kapatır. `running` sonrasında public `/healthz` başarılı olunca verileri yükler; çalışan EC2 odaktayken 60 saniye arayla yeniden doğrulanır. Yönetim yetkisi `403` ile reddedilen diğer kullanıcılar için public sağlık kontrolü bir kez yapılır; başarılıysa mevcut analiz erişim kuralları uygulanır. Bu kullanıcıların EC2 kapalıyken public sağlık adresine tek istek göndermesini önlemek, backend’in salt okunur durumu ayrıca açmasını gerektirir. Ekran odağı/oturum değişince bekleyen okuma istekleri iptal edilir.
 
 `scope: host` sunucunun tüm iş yüklerini, `scope: system` API ortamının sistem ölçümlerini ifade eder. İlk CPU örneği ve eksik sayaçlar ölçüm bekleniyor olarak gösterilir. CPU için %90/%98, bellek için %85/%95 uyarı/kritik sınırları uygulanır. Bu kaynak kontrolü arka plan işlerini, veritabanını, model veya ChatGPT oturumlarını, disk sağlığını ve AWS instance/system sağlık kontrollerini doğrulamaz. Sunucuda kaynak sayaçlarını sunan backend imajı ile Compose yapılandırmasının dağıtılmış olması gerekir.
 
 ## 10. Agent ve Finansal Çoklu Ajan Analizleri
 
-Alt navigasyondaki **Agent** sekmesi, FinBot Analysis Backend üzerinden yeni finansal analiz başlatma, devam eden analizi takip etme, geçmiş analizleri listeleme ve tamamlanan Markdown raporlarını güvenli biçimde görüntüleme akışını sunar.
+Alt navigasyondaki **Analiz** sekmesi, FinBot Analysis Backend üzerinden yeni finansal analiz başlatma, devam eden analizi takip etme, geçmiş analizleri listeleme ve tamamlanan Markdown raporlarını güvenli biçimde görüntüleme akışını sunar.
 
 ### Ortam ve Kimlik Doğrulama
 
@@ -326,14 +327,14 @@ Yeni analizde tarih alanı gösterilmez. İstek başlatılırken cihazın yerel 
 4. İlk durum kontrolü yaklaşık 2,5 saniye sonra yapılır. `reserved` durumunda kontroller 5 saniyede bir sürer; `running` durumunda görevin oluşturulmasından itibaren 30. saniye beklenir, ardından 5 saniyede bir kontrol edilir. Uygulama arka plandayken veya ekran odakta değilken polling durur.
 5. Yalnızca `status=success` ve `stage=finished` olduğunda rapor endpoint'i çağrılır; terminal hata durumlarında polling sonlandırılır.
 6. Uygulama yeniden açıldığında kullanıcıya ait aktif analiz kimliği okunur ve takip kaldığı yerden sürdürülür.
-7. Analiz kabul edildiğinde oluşturma modalı kapanır ve kullanıcı Agent ana ekranında kalır. Çalışan analiz, rapor detay modalından bağımsız olarak arka planda takip edilir; detay ekranı yalnız kullanıcı geçmiş kartına dokunduğunda açılır.
+7. Analiz kabul edildiğinde oluşturma modalı kapanır ve kullanıcı Analiz ana ekranında kalır. Çalışan analiz, rapor detay modalından bağımsız olarak arka planda takip edilir; detay ekranı yalnız kullanıcı geçmiş kartına dokunduğunda açılır.
 
 Yeni analizlerde analist seçenekleri `market`, `macro` (Makro Analist), `news` ve `fundamentals` olarak gönderilir. Yeni raporların Makro bölümü `macro` koduyla gösterilir. Yatırımcı Tepkisi Haber raporunun içinde yer alır. Geçmiş raporlardaki ayrı `sentiment` bölümleri ve `effective_config.analysts` içindeki eski `social` değeri görüntüleme için desteklenir. Frontend raporları `sections` sözleşmesinden okur, ham state alanlarını kullanmaz.
 
 ### Dinamik Model Kataloğu
 
 - Katalog kullanıcı bazlı ve 5 dakikalık bellek önbelleğiyle tutulur; eşzamanlı istekler tek bir `/v1/providers` çağrısını paylaşır.
-- Agent ekranı ilk açıldığında, kullanıcı açıkça yeniden denediğinde ve uygulama uzun süre arka planda kaldıktan sonra ekrana dönüldüğünde katalog güvenli biçimde yenilenir.
+- Analiz ekranı ilk açıldığında, kullanıcı açıkça yeniden denediğinde ve uygulama uzun süre arka planda kaldıktan sonra ekrana dönüldüğünde katalog güvenli biçimde yenilenir.
 - Kişisel ChatGPT kullanıcısı Hızlı ve Derin modeli kendi kataloğundan seçer. API anahtarı modunda iki kademe de kendi bağlantısını ve o bağlantının sağlayıcısı için backend'in etkinleştirdiği modeli seçer. Her iki kademe aynı bağlantıyı kullanabilir.
 - Seçili model yenilenen katalogdan kalkarsa seçim ilk geçerli modele uzlaştırılır; görünmeyen eski bir model kimliğiyle analiz başlatılmaz.
 - Katalog yüklenirken veya kullanılamazken model alanları ve analiz başlatma eylemi kapatılır; kullanıcıya ayrı bir yeniden deneme eylemi sunulur.
@@ -341,7 +342,7 @@ Yeni analizlerde analist seçenekleri `market`, `macro` (Makro Analist), `news` 
 
 ### API Bağlantıları
 
-- Agent ekranında bağlantı ekleme, listeleme, kontrol etme ve kaldırma işlemleri `/v1/connections` uçları üzerinden yapılır. Girilen anahtar maskelenir, HTTPS isteğine verildiğinde alan temizlenir ve anahtar loglara veya kalıcı depoya yazılmaz.
+- Analiz ekranında bağlantı ekleme, listeleme, kontrol etme ve kaldırma işlemleri `/v1/connections` uçları üzerinden yapılır. Girilen anahtar maskelenir, HTTPS isteğine verildiğinde alan temizlenir ve anahtar loglara veya kalıcı depoya yazılmaz.
 - Bağlantı kontrolü sağlayıcının model-listesi isteğini kullanır. Model erişimi, API kotası ve faturalandırma sağlayıcı hesabına bağlıdır. Anahtar değiştirmek için yeni bağlantı eklenip eski bağlantı kaldırılır.
 - API anahtarlı analizler `models.quick` ve `models.deep` içinde bağlantı kimliği ile model kimliği gönderir. Kişisel ChatGPT için mevcut iki üst düzey model alanı kullanılır. Geçmiş detayındaki model bilgisi işin kendi sağlayıcı/model kaydından okunur.
 - API bağlantıları, herkese açık kayıtlı kullanıcı erişimini destekleyen TradingAgents Analysis API v2 dağıtımını ve anonim olmayan Supabase oturumunu gerektirir. Agent'a erişemeyen misafirler e-posta ile kayıt olabilir veya mevcut hesaplarına giriş yapabilir. Supabase e-posta doğrulaması açıksa, bağlantı doğrulandıktan sonra kullanıcı Agent'dan giriş yapar. Veriler Supabase hesabına göre ayrı kalır.
@@ -403,7 +404,7 @@ SQL kabul testi, geçici veriler üzerinde bakiyesiz alış, tekrar gönderim, k
 
 Getiri % sekmesi nakit hariç yaklaşık günlük Modified Dietz getirisini gösterir; dönemler snapshot tarihinin İstanbul takvim günü sınırlarına göre belirlenir. Gece 00.30’da alınan önceki gün snapshot’ı 00.00–00.30 arasındaki değişimleri de içerebilir; işlemler ise takvim gününe yerleştirildiğinden getiri yaklaşık kalır; işlemler işlem kuruyla çevrilir ve eksik değerlemelerden sonra tüm seriler için en son kesintisiz dönem yeniden baz alınır ve başlangıç tarihi gösterilir. BIST 100, NASDAQ 100, USD/TRY ve Türkiye/ABD TÜFE karşılaştırmaları seçilebilir. Endeksler seçili para birimine çevrilir, enflasyon serileri çevrilmez; USD görünümünde dolar seçimi kaldırılır. Günlük piyasa serilerinde gelecekteki kapanışları kullanmamak için değerleme gününden önceki son yedi gün içindeki kapanış kullanılır. TÜFE noktaları veri giriş tarihinden bağımsız olarak referans ayını izleyen ayın başından itibaren gösterilir; gerçek açıklanma tarihleri kullanılmadığı için bazı noktalar resmî açıklamadan önce görünebilir. Kaynak baz dönemi değiştiğinde seri kesilir. Geri alınan işlemlerle bağdaşmayan tarihsel snapshotlar kullanılamaz; uzun sorgular için güvenlik sınırları vardır ve sınır aşılırsa daha kısa dönem seçilmelidir. Bu yaklaşık getiri tam zaman ağırlıklı getiri değildir.
 
-Yatırımlar özetindeki grafik ikonu `app/portfolio-chart.tsx` ekranını açar. Mevcut para birimi ve piyasa seçimi taşınır; ekran içinde TRY/USD, Tümü/BIST/NASDAQ/Kripto/Fonlar/FX-Altın, 1 hafta/1 ay/3 ay/6 ay/1 yıl/tümü ve Değer/Kâr-Zarar seçilebilir. Grafik parmakla incelenebilir; parmak bırakılınca seçilen tarih korunur. Grafik içindeki kaydırma sayfa kaydırmasına devredilmez. Tarih değişimlerinde, sık hareketlerde sınırlandırılmış hafif seçim titreşimi verilir; aynı tarihte tekrarlanmaz. Erişilebilirlik eylemleriyle önceki/sonraki tarih seçimi de desteklenir. Çizim Expo SDK 54 ile uyumlu `react-native-svg` üzerinden yapılır. Paket Expo Go içinde bulunur; mevcut özel geliştirme istemcisine eklenmesi için yeni bir native derleme gerekir.
+Portföy özetindeki grafik ikonu `app/portfolio-chart.tsx` ekranını açar. Mevcut para birimi ve piyasa seçimi taşınır; ekran içinde TRY/USD, Tümü/BIST/NASDAQ/Kripto/Fonlar/FX-Altın, 1 hafta/1 ay/3 ay/6 ay/1 yıl/tümü ve Değer/Kâr-Zarar seçilebilir. Grafik parmakla incelenebilir; parmak bırakılınca seçilen tarih korunur. Grafik içindeki kaydırma sayfa kaydırmasına devredilmez. Tarih değişimlerinde, sık hareketlerde sınırlandırılmış hafif seçim titreşimi verilir; aynı tarihte tekrarlanmaz. Erişilebilirlik eylemleriyle önceki/sonraki tarih seçimi de desteklenir. Çizim Expo SDK 54 ile uyumlu `react-native-svg` üzerinden yapılır. Paket Expo Go içinde bulunur; mevcut özel geliştirme istemcisine eklenmesi için yeni bir native derleme gerekir.
 
 - `portfolio_snapshots` toplam değer, günün USD/TRY kuru, kayıt zamanını ve `calculation_version >= 3` için işlem kuruna dayalı `TRY`/`USD` kâr-zarar tutarlarını; `portfolio_snapshot_positions` varlık bazındaki tarihsel değerleri saklar. `portfolio_snapshot_markets`, piyasa bazlı toplamları ve satılmış pozisyonların gerçekleşmiş kârını saklar. `VALUE` metriği snapshot gününün kuruyla dönüştürülür; `PNL` metriği yalnızca `calculation_version >= 3` snapshot'larda işlem kurlarına göre saklanan `TRY`/`USD` kâr-zararını okur (`calculation_version < 3` veya eksik işlem kuru olan noktalarda değer boş kalır).
 - Eski kur bilgisi yalnız snapshot pozisyonlarında gerçekten kayıtlıysa başlığa taşınır. Geçmiş kur eksikse ilgili yabancı para noktası boş kalır. İşlem kuru içermeyen eski snapshot'ların kâr/zararı tahmin edilmez ve grafikte boş bırakılır.
@@ -437,20 +438,23 @@ Gerçek cihaz kabul testi: yeni build yükleyin, izin verin ve cihaz kaydını d
 
 ## Açılış Ekranı
 
-Native açılış ekranı `expo-splash-screen` config plugin'iyle yapılandırılır. Açık temada `Lucrari_logo_light.png`, koyu temada `Lucrari_logo_dark.png` kullanılır. İki görsel de şeffaf ve yumuşatılmış kenarlıdır; beyaz zeminli eski `splash-icon.png` açılış ekranında kullanılmaz. Logo 180 birim genişlikte ortalanır; zeminler uygulamanın `#F8F6F7` ve `#171416` tema renkleridir. Tema varyantını cihazın sistem teması seçer. Ana içerik hazır olduğunda iOS açılış ekranı 300 ms solma efektiyle kapanır; oturumun hazırlanmasını bekleyen mevcut akış korunur.
+Native açılış ekranı `expo-splash-screen` config plugin'iyle yapılandırılır. Açık temada `Lucrari_logo_light.png`, koyu temada `Lucrari_logo_dark.png` kullanılır. İki görsel de şeffaf ve yumuşatılmış kenarlıdır; beyaz zeminli eski `splash-icon.png` açılış ekranında kullanılmaz. Logo 180 birim genişlikte ortalanır; zeminler uygulamanın `#F8F6F7` ve `#171416` tema renkleridir. Tema varyantını cihazın sistem teması seçer. iOS geçişi 140 ms sürer.
+
+Oturum ve yazı tipleri hazırlanırken ortadaki logo sabit kalır. Yazı tipi yüklenemezse sistem fontuyla devam edilir. Uygulama hazır olduğunda doğrudan ilgili ekran açılır. Uygulama içindeki tema tercihi bu aşamada görünür.
 
 Görsel veya plugin ayarı değişiklikleri yeni native build gerektirir; Metro Reload yeterli değildir. Expo SDK 54'te development build açılış ekranının tüm native özelliklerini yansıtmayabilir. Görünümü gerçek cihazda yeni **preview** veya production build ile, uygulamayı tamamen kapatıp açık/koyu sistem temalarında yeniden açarak doğrulayın.
 
 
 ## Etkileşim Geri Bildirimi ve Hareket
 
-- Tüm uygulama titreşimleri `services/feedback/haptics.ts` üzerinden geçer. Seçimlerde hafif seçim geri bildirimi, içerik açılışında hafif dokunma, işlem sonucunda başarı/hata geri bildirimi kullanılır. Web'de titreşim çalıştırılmaz; native hata veya desteklenmeyen donanım kullanıcı işlemini durdurmaz. Pozisyon kartı açılışında üst ekran aynı dokunuşu ikinci kez titreştirmez.
+- Tüm uygulama titreşimleri `services/feedback/haptics.ts` üzerinden geçer. Seçimler ve kapatma için Light, sekme geçişleri ve içerik açma için Medium, para birimi değiştirme, kaydırma eşiği ve analiz başlatma için Rigid kullanılır. EC2 başlatma ve durdurma komutları Heavy ile bildirilir. Sonuç titreşimi yönetim isteğinin yanıtını belirtir. Otomatik kontroller sessizdir. Portföy çizgi grafiğinde ilk dokunuş Medium, tarih değişimleri ve bırakma Light seviyesindedir. İki sinyal arasında en az 80 ms vardır. Web'de titreşim çalıştırılmaz; native hata veya desteklenmeyen donanım kullanıcı işlemini durdurmaz. Pozisyon kartı açılışında üst ekran aynı dokunuşu ikinci kez titreştirmez.
 - Başarılı nakit ve alış/satış kayıtları, veri kaydı tamamlandıktan sonra ortak `FeedbackToast` ile bildirilir. Mesaj dört saniyede kapanır veya elle kapatılır; yeni başarı eskisini değiştirir. Bu mesajlar sistem push bildirimi değildir. Kayıt hataları ve kullanıcı kararı gerektiren onay/aksiyon pencereleri korunur.
-- İlk portföy, izleme listesi ve günlük takvim yüklemesi `LoadingSkeleton` kart taslaklarını kullanır. Taslaklarda sahte finansal değer bulunmaz; sürekli yanıp sönen animasyon kullanılmaz. Mevcut veri varken yenilemede kartlar ve takvim olayları korunur.
-- Filtrelerde ve başarı mesajlarında 180 ms geçişler, izleme listesi genişletmede native layout geçişi kullanılır. Finansal rakamlar animasyonla saydırılmaz. Modallar kısa fade geçişi kullanır; işlem formunun sekme hareketi kısaltılmıştır.
+- `LoadingSkeleton` yükleme bilgisini hemen verir. Kart taslakları 200 ms sonra görünür. Hareket açıksa üzerlerinden 1,4 saniyelik ışık geçişi tekrarlanır. Çekerek yenilemede yalnızca kullanıcının başlattığı istekte hafif titreşim ve başarılı tamamlanmada kısa bir çizgi animasyonu kullanılır.
+- Aynı para birimindeki portföy toplamı değişince 400 ms boyunca görsel ara değerler gösterilir. Ekran okuyucu hedef tutarı okur. Ara değerler hesaplamalara girmez. İzleme listesinde aynı varlığın güncel fiyatındaki değişim kısa süre renklenir. Varlık dağılımı ve alt navigasyon göstergesi seçimlere göre hareket eder.
+- `DragSheet` içindeki üst çubuk aşağı çekilerek pencere kapatılır. İşlem, nakit ve analiz formlarında sürükleyerek kapatma onay gerektirir. Kayıt sırasında sürükleme kilitlenir. İçerikteki kaydırmalar pencereyi kapatmaz.
 - `useReducedMotion` sistemin Hareketi Azalt tercihini okur ve açık uygulamadaki değişiklikleri dinler. Tercih okunana kadar hareket kapalıdır. Tercih açıkken yeni geçişler, modal animasyonu ve ana sayfa parallax hareketi devre dışıdır. Animasyonlar unmount/tercih değişiminde, mesaj zamanlayıcıları mesaj değişimi/unmount durumunda temizlenir.
 
-Doğrulama: `tests/feedback.test.ts`, `tests/hooks/reduced-motion.test.tsx`, `tests/ui/feedback.test.tsx` ve portföy ekran testleri ortak geri bildirim, süre/dismiss davranışı, kayıt öncesi başarı göstermeme ve hareket tercihlerini kapsar. Gerçek cihazda titreşim hissi, açık/koyu tema, VoiceOver/TalkBack ve Hareketi Azalt açık/kapalı görsel kontrolü ayrıca yapılmalıdır. Bu geliştirmeler mevcut native paketleri kullanır; yeni paket veya native yapılandırma gerektirmez.
+Doğrulama: `tests/services/feedback.test.ts`, `tests/ui/interaction-motion.test.tsx`, `tests/hooks/reduced-motion.test.tsx`, `tests/ui/feedback.test.tsx` ve portföy ekran testleri ortak geri bildirim, süre/dismiss davranışı, kayıt öncesi başarı göstermeme ve hareket tercihlerini kapsar. Gerçek cihazda titreşim hissi, açık/koyu tema, VoiceOver/TalkBack ve Hareketi Azalt açık/kapalı görsel kontrolü ayrıca yapılmalıdır. Bu geliştirmeler mevcut native paketleri kullanır; yeni paket veya native yapılandırma gerektirmez.
 
 ### Preview tanılama kayıtları
 

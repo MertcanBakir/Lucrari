@@ -1,3 +1,4 @@
+import { haptics } from '@/services/feedback/haptics';
 import { logger } from '@/utils/logger';
 import { useNetworkStatus } from '@/context/network-context';
 import { useIsFocused } from '@react-navigation/native';
@@ -12,7 +13,7 @@ export const SERVER_TRANSITION_TIMEOUT_MS = 5 * 60_000;
 const POLL_MS = 5_000;
 const RUNNING_POLL_MS = 60_000;
 export type ApiHealthState = 'checking' | 'online' | 'unreachable' | 'forbidden' | 'unauthorized' | 'error';
-type Snapshot = { version: string | null; userId: string; state: ServerState | null; apiReady: boolean; error: string | null; denied: boolean;
+type Snapshot = { versionChecked?: boolean; version: string | null; userId: string; state: ServerState | null; apiReady: boolean; error: string | null; denied: boolean;
   managementErrorStatus: number | null; report: AgentHealthReport | null; healthStatus: ApiHealthState; apiMessage: string | null; checkedAt: Date | null };
 const emptyHealth = { version: null, managementErrorStatus: null, report: null, healthStatus: 'checking' as ApiHealthState, apiMessage: null, checkedAt: null };
 
@@ -95,8 +96,11 @@ function useController(mode: Mode, focused: boolean, disabled = false) {
     const fallback = () => probe().catch(() => ({ apiReady: false, version: null }));
     setBusy(true);
     try {
+      if (action !== 'status') void haptics.play('critical');
       const state = await timed(action, () => requestServerManagement(action, userId, controller.signal));
       if (controller.signal.aborted) return;
+      // Acknowledge the management command, not the later API readiness probe.
+      if (action !== 'status') void haptics.outcome(true);
       // EC2 truth gates every health request; health failures never change EC2 state.
       setSnapshot(previous => previous?.userId === userId && previous.state === 'running' && state === 'running'
         ? { ...previous, error: null, denied: false, managementErrorStatus: null }
@@ -132,10 +136,20 @@ function useController(mode: Mode, focused: boolean, disabled = false) {
       if (transitioning && deadline.current === 0) deadline.current = Date.now() + SERVER_TRANSITION_TIMEOUT_MS;
       if (!transitioning) deadline.current = 0;
       const expired = transitioning && Date.now() >= deadline.current;
-      setSnapshot({ userId, state, apiReady, version, report, managementErrorStatus: null, healthStatus, apiMessage, checkedAt: new Date(), denied: false,
-        error: expired ? 'Geçiş henüz tamamlanmadı. Durumu yeniden kontrol edin.' : null });
+      const checkedAt = new Date();
+      setSnapshot(previous => {
+        const continuous = action === 'status' && state === 'running' && apiReady &&
+          previous?.userId === userId && previous.state === 'running' && previous.apiReady;
+        return {
+          userId, state, apiReady, report, managementErrorStatus: null, healthStatus, apiMessage, checkedAt, denied: false,
+          version: version ?? (continuous && !monitor ? previous.version : null),
+          versionChecked: monitor || (continuous && previous.versionChecked),
+          error: expired ? 'Geçiş henüz tamamlanmadı. Durumu yeniden kontrol edin.' : null,
+        };
+      });
     } catch (error) {
       if (controller.signal.aborted) return;
+      if (action !== 'status') void haptics.outcome(false);
       const denied = error instanceof ServerManagementError && error.status === 403;
       if (denied && (currentMode.current === 'agent' || currentMode.current === 'fallback')) {
         const { apiReady, version } = await fallback();
@@ -218,6 +232,25 @@ function useController(mode: Mode, focused: boolean, disabled = false) {
     timer.current = setTimeout(() => { void request(); }, Math.max(0, interval - elapsed));
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [enabled, busy, visible, mode, monitor, request]);
+
+  // A public probe may omit the version. Never gate analysis on this optional lookup.
+  const needsVersion = enabled && mode === 'agent' && visible?.state === 'running' &&
+    visible.apiReady && !visible.version && !visible.versionChecked;
+  useEffect(() => {
+    if (!needsVersion || !userId || busy || current.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void timed('/healthz version', () => fetchAgentHealth(userId, signal))
+      .then(report => report.version, () => null)
+      .then(version => {
+        if (signal.aborted) return;
+        setSnapshot(previous => {
+          if (previous?.userId !== userId || previous.state !== 'running' || !previous.apiReady || previous.version) return previous;
+          return { ...previous, version, versionChecked: true };
+        });
+      });
+    return () => controller.abort();
+  }, [needsVersion, userId, busy]);
 
   return { state: visible?.state ?? null, apiReady: visible?.apiReady ?? false,
     error: visible?.error ?? null, denied: visible?.denied ?? false,

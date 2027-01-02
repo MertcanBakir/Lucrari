@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Text } from '@/components/ui/app-text';
+import { TouchFeedback as TouchableOpacity } from '@/components/ui/touch-feedback';
 import {
   StyleSheet,
   View,
-  Text,
-  TouchableOpacity,
   ScrollView,
   Platform,
   Image,
@@ -17,13 +18,14 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { AnalysisHealthMenuItem } from '@/components/health/analysis-health-menu-item';
 import { SupabaseHealthMenuItem } from '@/components/health/supabase-health-menu-item';
 import { SystemHealthMenuItem } from '@/components/system-health/system-health-menu-item';
-import { Colors } from '@/constants/theme';
+import { Colors, Type } from '@/constants/theme';
 import { useAppTheme, ThemeMode } from '@/context/theme-context';
 import { useAuth } from '@/context/auth-context';
 import { useAccountReset } from '@/hooks/use-account-reset';
 import { isRemoteDiagnosticsEnabled } from '@/services/diagnostics/config';
 
 export default function MenuScreen() {
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colorScheme, themeMode, setThemeMode } = useAppTheme();
   const { user, isAuthenticated, isAuthReady, resetAccount } = useAuth();
@@ -35,20 +37,14 @@ export default function MenuScreen() {
   const remoteDiagnosticsEnabled = isRemoteDiagnosticsEnabled();
 
   const handleSelectThemeMode = async (mode: ThemeMode) => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    if (mode !== themeMode) void Haptics.play('action');
     setThemeMode(mode);
   };
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 16 }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Screen Header */}
@@ -56,7 +52,7 @@ export default function MenuScreen() {
           <View style={styles.titleWrapper}>
             <Text style={[styles.title, { color: theme.text }]}>Menü</Text>
             <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-              Ayarlar, Tercihler & Sistem
+              Ayarlar, tercihler ve sistem
             </Text>
           </View>
         </View>
@@ -140,7 +136,7 @@ export default function MenuScreen() {
             <View style={[styles.divider, { backgroundColor: theme.borderSubtle }]} />
 
             <TouchableOpacity style={styles.menuRow} accessibilityRole="button" accessibilityLabel="Bildirim ayarları"
-              onPress={() => router.push('/notification-settings')}>
+              onPress={() => { void Haptics.play('navigation'); router.push('/notification-settings'); }}>
               <View style={styles.menuRowLeft}>
                 <View style={[styles.iconWrapper, { backgroundColor: theme.surfaceHighlight }]}>
                   <IconSymbol size={18} name="calendar" color={theme.tint} />
@@ -278,7 +274,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 18,
-    paddingTop: Platform.OS === 'ios' ? 60 : 40,
     paddingBottom: 40,
   },
   header: {
@@ -290,11 +285,7 @@ const styles = StyleSheet.create({
   titleWrapper: {
     flex: 1,
   },
-  title: {
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
+  title: Type.title,
   subtitle: {
     fontSize: 13,
     marginTop: 2,

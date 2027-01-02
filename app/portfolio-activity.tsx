@@ -1,3 +1,4 @@
+import { usePullRefresh } from '@/components/feedback/pull-refresh';
 /**
  * Lucrari — Portfolio Activity Screen
  * 
@@ -6,10 +7,10 @@
  */
 
 import React, { useState, useCallback } from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   SectionList,
   RefreshControl,
   ActivityIndicator,
@@ -80,8 +81,10 @@ export default function PortfolioActivityScreen() {
     }
   }, [viewState, portfolioResolutionError, portfolioId, retryAuth, retryPortfolioResolution, refresh]);
 
+  const manual = usePullRefresh(isRefreshing, refresh, !!initialError || isStale, theme.tint);
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
+      {manual.indicator}
       {/* Top Header */}
       <PortfolioActivityHeader
         portfolioName={portfolioName}
@@ -171,7 +174,7 @@ export default function PortfolioActivityScreen() {
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}
-              onRefresh={refresh}
+              onRefresh={manual.pull}
               tintColor={theme.tint}
               colors={[theme.tint]}
             />

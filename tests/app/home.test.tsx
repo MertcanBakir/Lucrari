@@ -143,7 +143,7 @@ it('selects, clears, and exports filtered calendar events with retry feedback', 
   fireEvent.press(await screen.findByText(/Takvime Ekle \(2\)/));
   await waitFor(() => expect(Alert.alert).toHaveBeenLastCalledWith('Aktarım Tamamlanamadı', 'Takvim izni yok'));
   fireEvent.press(await screen.findByText(/Takvime Ekle \(2\)/));
-  await waitFor(() => expect(Alert.alert).toHaveBeenLastCalledWith('Apple Takvime Eklendi! ', expect.any(String), expect.any(Array)));
+  await waitFor(() => expect(Alert.alert).toHaveBeenLastCalledWith('Apple Takvime Eklendi!', expect.any(String), expect.any(Array)));
   expect(exporter).toHaveBeenCalledWith(expect.arrayContaining([
     expect.objectContaining({ id: earnings.id }), expect.objectContaining({ id: economic.id }),
   ]));

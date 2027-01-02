@@ -7,14 +7,13 @@ import { useReducedMotion } from '@/hooks/use-reduced-motion';
  */
 
 import React, { memo, useCallback } from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   Modal,
   Pressable,
   ScrollView,
-  Platform,
 } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { useAppTheme } from '@/context/theme-context';
@@ -46,13 +45,7 @@ export const PortfolioActivityDetailModal = memo(function PortfolioActivityDetai
   const theme = Colors[isDark ? 'dark' : 'light'];
 
   const handleClose = useCallback(async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('close');
     onClose();
   }, [onClose]);
 

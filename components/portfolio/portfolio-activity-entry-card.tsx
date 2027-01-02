@@ -6,7 +6,8 @@
  */
 
 import React, { memo, useCallback } from 'react';
-import { StyleSheet, View, Text, Pressable, Platform } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { StyleSheet, View, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { useAppTheme } from '@/context/theme-context';
@@ -28,13 +29,7 @@ export const PortfolioActivityEntryCard = memo(function PortfolioActivityEntryCa
   const handlePress = useCallback(async () => {
     if (disabled) return;
 
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('navigation');
     router.push('/portfolio-activity');
   }, [disabled, router]);
 

@@ -6,7 +6,8 @@
  */
 
 import React, { memo, useCallback } from 'react';
-import { StyleSheet, View, Text, Pressable, Platform } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { StyleSheet, View, Pressable } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { useAppTheme } from '@/context/theme-context';
 import { Colors } from '@/constants/theme';
@@ -37,13 +38,7 @@ export const PortfolioActivityItemCard = memo(function PortfolioActivityItemCard
   const isReversed = item.isReversed;
 
   const handlePress = useCallback(async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('open');
     onPress(item);
   }, [item, onPress]);
 

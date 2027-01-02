@@ -1,3 +1,4 @@
+import { usePullRefresh } from '@/components/feedback/pull-refresh';
 import { useNetworkStatus } from '@/context/network-context';
 /**
  * Lucrari — System and Data Health Detail Screen
@@ -7,15 +8,14 @@ import { useNetworkStatus } from '@/context/network-context';
  */
 
 import React from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   TouchableOpacity,
   SectionList,
   RefreshControl,
   ActivityIndicator,
-  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,27 +39,16 @@ export default function SystemHealthScreen() {
   const { report, isLoading, isRefreshing, isStale, error, refetch } = useSystemHealth();
 
   const handleBack = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('close');
     router.back();
   };
 
   const handleManualRefresh = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('action');
     await refetch(true);
   };
 
+  const manual = usePullRefresh(isRefreshing, () => refetch(true), !!error || isStale, theme.tint);
   return (
     <View
       style={[
@@ -71,6 +60,7 @@ export default function SystemHealthScreen() {
         },
       ]}
     >
+      {manual.indicator}
       {isOffline && <Text style={{ color: theme.text, padding: 16 }}>İnternet bağlantısı yok</Text>}
       {/* Header Bar */}
       <View style={[styles.headerBar, { borderBottomColor: theme.borderSubtle }]}>
@@ -144,7 +134,7 @@ export default function SystemHealthScreen() {
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}
-              onRefresh={handleManualRefresh}
+              onRefresh={manual.pull}
               tintColor={theme.tint}
               colors={[theme.tint]}
             />

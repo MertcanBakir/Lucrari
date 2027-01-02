@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { PanResponder, StyleSheet, Text, View } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { PanResponder, StyleSheet, View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 import { useAppTheme } from '@/context/theme-context';
 import { Colors } from '@/constants/theme';

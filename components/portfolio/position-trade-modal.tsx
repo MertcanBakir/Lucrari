@@ -1,3 +1,4 @@
+import { DragSheet } from '@/components/ui/drag-sheet';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { showSuccess } from '@/services/feedback/feedback-service';
 /**
@@ -14,10 +15,10 @@ import { showSuccess } from '@/services/feedback/feedback-service';
  */
 
 import React, { useState, useEffect, useRef } from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   Modal,
   TextInput,
   TouchableOpacity,
@@ -31,7 +32,7 @@ import {
 } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { Colors, Radius, touchSize } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { formatCurrency } from '@/utils/financial-formatters';
 import { parseFinancialNumber, calculateTradeTotal } from '@/utils/financial-parser';
@@ -114,13 +115,7 @@ export function PositionTradeModal({
   const currentPayloadKey = `${tradeAction}:${position.instrument_id}:${quantityInput}:${priceInput}:${position.currency}`;
 
   const handleSetPercent = async (pct: number) => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('selection');
     const calculatedQty = (currentAvailableQty * pct) / 100;
     const formatted = Number.isInteger(calculatedQty)
       ? String(calculatedQty)
@@ -154,13 +149,7 @@ export function PositionTradeModal({
 
     submissionPendingRef.current = true;
 
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('confirm');
 
     // Resolve intent: preserve on retry, create new on payload change
     const intent = getOrCreateMutationIntent(intentRef.current, currentPayloadKey, generateUUID);
@@ -199,7 +188,7 @@ export function PositionTradeModal({
           <View style={styles.modalBackdropDismiss} />
         </TouchableWithoutFeedback>
 
-        <View
+        <DragSheet onDismiss={onClose} confirm locked={isSubmitting}
           style={[
             styles.modalContentCard,
             { backgroundColor: theme.surface, borderColor: theme.border },
@@ -208,6 +197,7 @@ export function PositionTradeModal({
           <ScrollView
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             bounces={false}
             contentContainerStyle={styles.modalScrollableInner}
           >
@@ -236,7 +226,7 @@ export function PositionTradeModal({
               </View>
 
               <TouchableOpacity
-                style={[styles.modalCloseBtn, { backgroundColor: theme.surfaceHighlight }]}
+                accessibilityRole="button" accessibilityLabel="Kapat" style={[styles.modalCloseBtn, { backgroundColor: theme.surfaceHighlight }]}
                 onPress={onClose}
                 activeOpacity={0.7}
               >
@@ -253,13 +243,13 @@ export function PositionTradeModal({
                     ? { backgroundColor: theme.positive, borderColor: theme.positive }
                     : { backgroundColor: theme.surfaceElevated, borderColor: theme.borderSubtle },
                 ]}
-                onPress={() => setTradeAction('BUY')}
+                onPress={() => { if (tradeAction !== 'BUY') void Haptics.play('selection'); setTradeAction('BUY'); }}
                 activeOpacity={0.7}
               >
                 <Text
                   style={[
                     styles.positionTradeActionBtnText,
-                    { color: tradeAction === 'BUY' ? '#FFFFFF' : theme.textSecondary },
+                    { color: tradeAction === 'BUY' ? theme.onAccent : theme.textSecondary },
                   ]}
                 >
                   + Alış Yap
@@ -273,13 +263,13 @@ export function PositionTradeModal({
                     ? { backgroundColor: theme.negative, borderColor: theme.negative }
                     : { backgroundColor: theme.surfaceElevated, borderColor: theme.borderSubtle },
                 ]}
-                onPress={() => setTradeAction('SELL')}
+                onPress={() => { if (tradeAction !== 'SELL') void Haptics.play('selection'); setTradeAction('SELL'); }}
                 activeOpacity={0.7}
               >
                 <Text
                   style={[
                     styles.positionTradeActionBtnText,
-                    { color: tradeAction === 'SELL' ? '#FFFFFF' : theme.textSecondary },
+                    { color: tradeAction === 'SELL' ? theme.onAccent : theme.textSecondary },
                   ]}
                 >
                   - Satış Yap
@@ -420,15 +410,15 @@ export function PositionTradeModal({
               activeOpacity={0.8}
             >
               {isSubmitting ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
+                <ActivityIndicator size="small" color={theme.onAccent} />
               ) : (
-                <Text style={styles.submitTxButtonText}>
+                <Text style={[styles.submitTxButtonText, { color: theme.onAccent }]}>
                   {tradeAction === 'BUY' ? 'Alış İşlemini Kaydet' : 'Satış İşlemini Kaydet'}
                 </Text>
               )}
             </TouchableOpacity>
           </ScrollView>
-        </View>
+        </DragSheet>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -444,8 +434,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalContentCard: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: Radius.sheet,
+    borderTopRightRadius: Radius.sheet,
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
@@ -478,7 +468,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   marketTagText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
   },
   staleBadge: {
@@ -487,7 +477,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   staleBadgeText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
   },
   modalCompanyName: {
@@ -496,8 +486,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   modalCloseBtn: {
-    width: 32,
-    height: 32,
+    width: touchSize,
+    height: touchSize,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -532,7 +522,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   positionContextLabel: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
     marginBottom: 3,
   },
@@ -573,6 +563,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   textInput: {
+    minHeight: touchSize, fontVariant: ['tabular-nums'],
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 14,
@@ -606,6 +597,5 @@ const styles = StyleSheet.create({
   submitTxButtonText: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#FFFFFF',
   },
 });

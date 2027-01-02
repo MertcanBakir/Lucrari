@@ -1,9 +1,13 @@
+import { AnimatedTotal } from '@/components/feedback/value-motion';
+import { MotionView } from '@/components/feedback/motion-view';
 /** Holdings value and optional manual cash, with separate open and realized P/L. */
 
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
+import { Text } from '@/components/ui/app-text';
+import { TouchFeedback as TouchableOpacity } from '@/components/ui/touch-feedback';
+import { StyleSheet, View } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { CardDepth, Colors, Type, Radius, Spacing, touchSize } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { formatCurrency, formatPercentage } from '@/utils/financial-formatters';
 import {
@@ -71,7 +75,7 @@ export function PortfolioSummaryCard({
   const isPartial = !stats.isValuationComplete;
 
   return (
-    <View style={[styles.wealthCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+    <View style={[styles.wealthCard, { backgroundColor: theme.surface, borderColor: theme.border }, CardDepth[isDark ? 'dark' : 'light'].raised]}>
       {/* Top Header Row */}
       <View style={styles.wealthTopRow}>
         <View style={styles.wealthLabelRow}>
@@ -96,37 +100,17 @@ export function PortfolioSummaryCard({
           onPress={onOpenChart}
           activeOpacity={0.7}
         >
-          <IconSymbol size={15} name="chart.line.uptrend.xyaxis" color={theme.tint} />
+          <IconSymbol size={20} name="chart.line.uptrend.xyaxis" color={theme.tint} />
         </TouchableOpacity>
       </View>
 
       {/* Big Portfolio Total Value — Tapping toggles TRY / USD */}
-      <TouchableOpacity onPress={onToggleCurrency} activeOpacity={0.7}>
-        <Text style={[styles.wealthValue, { color: theme.text }]}>
-          {formatPortfolioValue(totalValue, currencyMode, usdTryRate)}
-        </Text>
+      <TouchableOpacity accessibilityRole="button" accessibilityHint="Para birimini değiştirir" onPress={onToggleCurrency} activeOpacity={0.7}>
+        <MotionView motionKey={currencyMode} rise>
+          <AnimatedTotal key={isPartial ? 'partial' : 'complete'} value={totalValue} mode={currencyMode} rate={usdTryRate}
+            adjustsFontSizeToFit minimumFontScale={0.65} numberOfLines={1} style={[styles.wealthValue, { color: theme.text }]} />
+        </MotionView>
       </TouchableOpacity>
-
-      {/* Sub-breakdown Row: Pozisyonlar + Kullanılabilir Nakit */}
-      <View style={styles.breakdownRow}>
-        <View style={styles.breakdownItem}>
-          <Text style={[styles.breakdownLabel, { color: theme.textSecondary }]}>Pozisyonlar:</Text>
-          <Text style={[styles.breakdownValue, { color: theme.text }]}>
-            {formatPortfolioValue(positionsValue, currencyMode, usdTryRate)}
-          </Text>
-        </View>
-
-        <View style={styles.breakdownDivider} />
-
-        <View style={styles.breakdownItem}>
-          <Text style={[styles.breakdownLabel, { color: theme.textSecondary }]}>Nakit:</Text>
-          <TouchableOpacity onPress={onEditCash} activeOpacity={0.7} accessibilityLabel="Nakit tutarını düzenle">
-            <Text style={[styles.breakdownValue, { color: theme.tint }]}>
-              {formatPortfolioValue(stats.cashValueTry, currencyMode, usdTryRate)} · Düzenle
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
 
       {/* Interactive PnL Box: Default Daily PnL, Tapping toggles Total PnL */}
       <TouchableOpacity
@@ -134,10 +118,13 @@ export function PortfolioSummaryCard({
           styles.pnlInteractiveBox,
           { backgroundColor: theme.surfaceElevated, borderColor: theme.borderSubtle },
         ]}
+        accessibilityRole="button"
+        card
+        accessibilityHint={isDaily ? 'Açık pozisyon kâr ve zararını gösterir' : 'Günlük değişimi gösterir'}
         onPress={onTogglePnlMode}
         activeOpacity={0.7}
       >
-        <View style={styles.pnlBoxLeft}>
+        <MotionView motionKey={String(isDaily) + activeAmountDisplay} style={styles.pnlBoxLeft}>
           <Text style={[styles.pnlBoxLabel, { color: theme.textSecondary }]}>
             {isDaily ? 'Günlük Değişim' : 'Açık Pozisyon Kâr / Zarar'}
           </Text>
@@ -149,9 +136,9 @@ export function PortfolioSummaryCard({
           >
             {hasPnl ? `${isPositive ? '+' : ''}${activeAmountDisplay}` : '—'}
           </Text>
-        </View>
+        </MotionView>
 
-        <View style={styles.pnlBoxRight}>
+        <MotionView motionKey={activePct ?? undefined} style={styles.pnlBoxRight}>
           {hasPnl && activePct !== null ? (
             <View
               style={[
@@ -175,12 +162,34 @@ export function PortfolioSummaryCard({
           )}
 
           <View style={[styles.pnlModePill, { backgroundColor: theme.surfaceHighlight }]}>
+            <IconSymbol name="arrow.left.arrow.right" size={14} color={theme.tint} />
             <Text style={[styles.pnlModePillText, { color: theme.tint }]}>
               {isDaily ? 'Bugün' : 'Açık Pozisyonlar'}
             </Text>
           </View>
-        </View>
+        </MotionView>
       </TouchableOpacity>
+
+      {/* Sub-breakdown Row: Pozisyonlar + Kullanılabilir Nakit */}
+      <View style={styles.breakdownRow}>
+        <View style={styles.breakdownItem}>
+          <Text style={[styles.breakdownLabel, { color: theme.textSecondary }]}>Pozisyonlar:</Text>
+          <Text style={[styles.breakdownValue, { color: theme.text }]}>
+            {formatPortfolioValue(positionsValue, currencyMode, usdTryRate)}
+          </Text>
+        </View>
+
+
+        <View style={styles.breakdownItem}>
+          <Text style={[styles.breakdownLabel, { color: theme.textSecondary }]}>Nakit:</Text>
+          <TouchableOpacity style={styles.editCash} accessibilityRole="button" onPress={onEditCash} activeOpacity={0.7} accessibilityLabel="Nakit tutarını düzenle">
+            <Text style={[styles.breakdownValue, { color: theme.tint }]}>
+              {formatPortfolioValue(stats.cashValueTry, currencyMode, usdTryRate)}
+            </Text>
+            <IconSymbol name="pencil" size={16} color={theme.tint} />
+          </TouchableOpacity>
+        </View>
+      </View>
 
       <View style={styles.breakdownRow}>
         <Text style={[styles.breakdownLabel, { color: theme.textSecondary }]}>Satışlardan Kâr / Zarar:</Text>
@@ -202,8 +211,8 @@ export function PortfolioSummaryCard({
 
 const styles = StyleSheet.create({
   wealthCard: {
-    borderRadius: 20,
-    padding: 18,
+    borderRadius: Radius.summary,
+    padding: Spacing.card,
     borderWidth: 1,
     marginBottom: 14,
   },
@@ -214,6 +223,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   wealthLabelRow: {
+    flex: 1, flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -228,48 +238,45 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   partialBadgeText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
   },
   chartIconButton: {
-    width: 32,
-    height: 32,
+    width: touchSize,
+    height: touchSize,
     borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   wealthValue: {
-    fontSize: 32,
-    fontWeight: '900',
+    ...Type.digits, fontSize: 34,
+    fontWeight: '700',
     letterSpacing: -1,
     marginVertical: 4,
   },
+  editCash: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: Spacing.icon, minHeight: touchSize },
   breakdownRow: {
+    flexWrap: 'wrap', justifyContent: 'space-between',
     flexDirection: 'row',
     alignItems: 'center',
     marginVertical: 6,
     gap: 12,
   },
   breakdownItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexGrow: 1, flexBasis: 124, flexShrink: 1, alignItems: 'flex-start',
     gap: 6,
   },
   breakdownLabel: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '600',
   },
   breakdownValue: {
-    fontSize: 12,
+    ...Type.digits, flexShrink: 1, fontSize: 14,
     fontWeight: '700',
   },
-  breakdownDivider: {
-    width: 1,
-    height: 12,
-    backgroundColor: 'rgba(150, 150, 150, 0.3)',
-  },
   pnlInteractiveBox: {
+    flexWrap: 'wrap', gap: Spacing.small, marginBottom: Spacing.group,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -279,20 +286,21 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   pnlBoxLeft: {
+    flexShrink: 1,
     gap: 2,
   },
   pnlBoxLabel: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '600',
   },
   pnlBoxValue: {
+    ...Type.digits,
     fontSize: 16,
     fontWeight: '800',
     letterSpacing: -0.2,
   },
   pnlBoxRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     gap: 6,
   },
   pnlBadge: {
@@ -301,16 +309,18 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   pnlBadgeText: {
+    ...Type.digits,
     fontSize: 12,
     fontWeight: '800',
   },
   pnlModePill: {
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.icon,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
   },
   pnlModePillText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
   },
   valuationWarningRow: {
@@ -322,7 +332,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   valuationWarningText: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '600',
     flex: 1,
   },

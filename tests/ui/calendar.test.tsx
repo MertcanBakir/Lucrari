@@ -86,7 +86,7 @@ it('opens secure sources and reports both calendar export outcomes', async () =>
   fireEvent.press(screen.getByText(/Resmi Kaynağı/));
   await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Bağlantı Açılamadı', expect.any(String)));
   fireEvent.press(screen.getByText('Apple Takvime Ekle'));
-  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Apple Takvime Eklendi! ', expect.any(String), expect.any(Array)));
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Apple Takvime Eklendi!', expect.any(String), expect.any(Array)));
   const buttons = jest.mocked(Alert.alert).mock.lastCall?.[2] as AlertButton[];
   buttons[0].onPress?.();
   expect(openAppleCalendar).toHaveBeenCalledWith(new Date(earnings.dateKey));

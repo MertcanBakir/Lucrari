@@ -6,18 +6,19 @@
  * and an interactive batch export selection mode for Apple Calendar.
  */
 
+import { MotionView } from '@/components/feedback/motion-view';
 import React, { useMemo } from 'react';
+import { Text } from '@/components/ui/app-text';
+import { TouchFeedback as TouchableOpacity } from '@/components/ui/touch-feedback';
 import {
   StyleSheet,
   View,
-  Text,
-  TouchableOpacity,
   ActivityIndicator,
   Platform,
 } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { CardDepth, Colors, Type, Radius, touchSize } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import {
   WEEKDAYS_TR,
@@ -62,37 +63,19 @@ export function MonthlyCalendar({
   const today = useMemo(() => new Date(), []);
 
   const handlePrevMonth = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('navigation');
     const prev = getPreviousMonth(year, month);
     onMonthChange(prev.year, prev.month);
   };
 
   const handleNextMonth = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('navigation');
     const next = getNextMonth(year, month);
     onMonthChange(next.year, next.month);
   };
 
   const handleDayPress = async (day: CalendarDay) => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    if (isSelectionMode || !isSameDay(day.date, activeSelectedDate)) void Haptics.play('selection');
 
     if (isSelectionMode) {
       const indicator = dayIndicators[dayItemKey(day)];
@@ -122,12 +105,12 @@ export function MonthlyCalendar({
   const monthYearLabel = formatMonthYear(year, month);
 
   return (
-    <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+    <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }, CardDepth[isDark ? 'dark' : 'light'].standard]}>
       {/* Calendar Header with Navigation Arrows & Month Title */}
       <View style={styles.headerRow}>
         <TouchableOpacity
           style={[styles.arrowButton, { backgroundColor: theme.surfaceElevated, borderColor: theme.borderSubtle }]}
-          onPress={handlePrevMonth}
+          accessibilityRole="button" accessibilityLabel="Önceki ay" onPress={handlePrevMonth}
           activeOpacity={0.7}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
@@ -150,7 +133,7 @@ export function MonthlyCalendar({
 
         <TouchableOpacity
           style={[styles.arrowButton, { backgroundColor: theme.surfaceElevated, borderColor: theme.borderSubtle }]}
-          onPress={handleNextMonth}
+          accessibilityRole="button" accessibilityLabel="Sonraki ay" onPress={handleNextMonth}
           activeOpacity={0.7}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
@@ -178,7 +161,7 @@ export function MonthlyCalendar({
       </View>
 
       {/* Monthly Days Grid */}
-      <View style={styles.daysGrid}>
+      <MotionView horizontal motionKey={year * 12 + month} style={styles.daysGrid}>
         {daysMatrix.map((dayItem) => {
           const isSelected = isSameDay(dayItem.date, activeSelectedDate);
           const indicator = dayIndicators[dayItem.dateString];
@@ -191,6 +174,9 @@ export function MonthlyCalendar({
             <TouchableOpacity
               key={dayItem.dateString}
               style={styles.dayCol}
+              accessibilityRole="button"
+              accessibilityLabel={dayItem.date.toLocaleDateString('tr-TR', { dateStyle: 'long' })}
+              accessibilityState={{ selected: isSelectionMode ? isExportSelected : isSelected, disabled: isSelectionMode && !hasEvents }}
               onPress={() => handleDayPress(dayItem)}
               activeOpacity={isSelectionMode && !hasEvents ? 1 : 0.7}
               disabled={isSelectionMode && !hasEvents}
@@ -203,7 +189,7 @@ export function MonthlyCalendar({
                     borderColor: theme.tintPressed,
                   },
                   !isSelectionMode && dayItem.isToday && !isSelected && {
-                    borderColor: theme.positive,
+                    borderColor: theme.tint,
                     borderWidth: 1.5,
                   },
                   isSelectionMode && isExportSelected && {
@@ -256,7 +242,7 @@ export function MonthlyCalendar({
                         (isSelectionMode && isExportSelected) || isSelected || dayItem.isToday
                           ? '800'
                           : '500',
-                      opacity: dayItem.isCurrentMonth ? 1 : 0.4,
+                      opacity: dayItem.isCurrentMonth || isSelected || isExportSelected ? 1 : 0.8,
                     },
                   ]}
                 >
@@ -303,7 +289,7 @@ export function MonthlyCalendar({
             </TouchableOpacity>
           );
         })}
-      </View>
+      </MotionView>
 
       {/* Calendar Legend Bar */}
       <View style={[styles.legendRow, { borderTopColor: theme.borderSubtle }]}>
@@ -322,8 +308,8 @@ export function MonthlyCalendar({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 18,
-    padding: 16,
+    borderRadius: Radius.card,
+    padding: 12,
     marginBottom: 16,
     borderWidth: 1,
     ...Platform.select({
@@ -353,6 +339,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   monthTitleWrapper: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -361,8 +348,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   monthTitleText: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...Type.section,
     letterSpacing: -0.2,
   },
   headerLoader: {
@@ -381,7 +367,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   weekdayText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   daysGrid: {
@@ -390,19 +376,20 @@ const styles = StyleSheet.create({
   },
   dayCol: {
     width: `${100 / 7}%`,
-    aspectRatio: 1,
+    minHeight: touchSize,
     padding: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dayCell: {
     width: '100%',
-    height: '100%',
+    minHeight: touchSize - 4,
+    paddingTop: 6,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    paddingVertical: 2,
+    paddingBottom: 2,
   },
   selectionCheckWrapper: {
     position: 'absolute',
@@ -414,6 +401,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   dayNumberText: {
+    ...Type.digits,
     fontSize: 13,
   },
   dotsRow: {
@@ -430,6 +418,7 @@ const styles = StyleSheet.create({
     borderRadius: 2.5,
   },
   legendRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
@@ -449,7 +438,7 @@ const styles = StyleSheet.create({
     borderRadius: 3.5,
   },
   legendText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '500',
   },
 });

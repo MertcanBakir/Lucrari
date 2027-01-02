@@ -47,7 +47,7 @@ export function useAccountReset(resetAccount: (clientRequestId: string) => Promi
   const requestReset = async () => {
     if (Platform.OS !== 'web') {
       try {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        void Haptics.play('confirm');
       } catch {
         // Haptics are optional.
       }

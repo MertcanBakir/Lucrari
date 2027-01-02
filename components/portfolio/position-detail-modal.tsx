@@ -1,3 +1,4 @@
+import { DragSheet } from '@/components/ui/drag-sheet';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 /**
  * Position Detail Modal Component (Modal 5)
@@ -13,17 +14,17 @@ import { useReducedMotion } from '@/hooks/use-reduced-motion';
  */
 
 import React from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   Modal,
   TouchableOpacity,
   ScrollView,
   TouchableWithoutFeedback,
 } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { Colors, Radius, touchSize } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { formatCurrency, formatPercentage } from '@/utils/financial-formatters';
 import {
@@ -92,7 +93,7 @@ export function PositionDetailModal({
           <View style={styles.modalBackdropDismiss} />
         </TouchableWithoutFeedback>
 
-        <View
+        <DragSheet onDismiss={onClose}
           style={[
             styles.modalContentCard,
             { backgroundColor: theme.surface, borderColor: theme.tintBorder },
@@ -127,7 +128,7 @@ export function PositionDetailModal({
               </View>
 
               <TouchableOpacity
-                style={[styles.modalCloseBtn, { backgroundColor: theme.surfaceHighlight }]}
+                accessibilityRole="button" accessibilityLabel="Kapat" style={[styles.modalCloseBtn, { backgroundColor: theme.surfaceHighlight }]}
                 onPress={onClose}
                 activeOpacity={0.7}
               >
@@ -254,7 +255,7 @@ export function PositionDetailModal({
                 onPress={() => onTrade('BUY')}
                 activeOpacity={0.8}
               >
-                <Text style={styles.modalActionBtnText}>+ Alış Yap</Text>
+                <Text style={[styles.modalActionBtnText, { color: theme.onAccent }]}>+ Alış Yap</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -262,11 +263,11 @@ export function PositionDetailModal({
                 onPress={() => onTrade('SELL')}
                 activeOpacity={0.8}
               >
-                <Text style={styles.modalActionBtnText}>- Satış Yap</Text>
+                <Text style={[styles.modalActionBtnText, { color: theme.onAccent }]}>- Satış Yap</Text>
               </TouchableOpacity>
             </View>
           </ScrollView>
-        </View>
+        </DragSheet>
       </View>
     </Modal>
   );
@@ -282,8 +283,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalContentCard: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: Radius.sheet,
+    borderTopRightRadius: Radius.sheet,
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
@@ -334,8 +335,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   modalCloseBtn: {
-    width: 32,
-    height: 32,
+    width: touchSize,
+    height: touchSize,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -355,11 +356,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   detailGridLabel: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
     marginBottom: 4,
   },
   detailGridVal: {
+    fontVariant: ['tabular-nums'],
     fontSize: 14,
     fontWeight: '800',
   },
@@ -389,6 +391,5 @@ const styles = StyleSheet.create({
   modalActionBtnText: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#FFFFFF',
   },
 });

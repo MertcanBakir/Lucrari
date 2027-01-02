@@ -212,3 +212,58 @@ it('uses the last detail check for menu and schedules Agent from its completion'
   expect(load).toHaveBeenCalledTimes(4);
   expect(health).toHaveBeenCalledTimes(2);
 });
+
+it('fills a missing startup version on Analysis without blocking or storing resources', async () => {
+  load.mockResolvedValue('running');
+  health.mockResolvedValue({ apiReady: true, version: null });
+  const lookup = deferred<Awaited<ReturnType<typeof fetchAgentHealth>>>();
+  jest.mocked(fetchAgentHealth).mockReturnValueOnce(lookup.promise);
+  const hook = renderHook((agent: boolean) => useServerManagement(false, agent, agent),
+    { wrapper: ServerManagementProvider, initialProps: false });
+  await act(async () => {});
+  expect(fetchAgentHealth).not.toHaveBeenCalled();
+  await act(async () => hook.rerender(true));
+  expect(fetchAgentHealth).toHaveBeenCalledTimes(1);
+  expect(hook.result.current.apiReady).toBe(true);
+  expect(hook.result.current.busy).toBe(false);
+  await act(async () => lookup.resolve({ version: 'v2', resources: null }));
+  expect(hook.result.current.version).toBe('v2');
+  expect(hook.result.current.report).toBeNull();
+  await act(async () => jest.advanceTimersByTime(60_000));
+  expect(hook.result.current.version).toBe('v2');
+  expect(fetchAgentHealth).toHaveBeenCalledTimes(1);
+  load.mockResolvedValueOnce('stopped');
+  await act(async () => hook.result.current.refresh());
+  expect(hook.result.current.version).toBeNull();
+  await act(async () => hook.result.current.refresh());
+  expect(fetchAgentHealth).toHaveBeenCalledTimes(2);
+});
+
+it('does not repeat a failed optional lookup or change API readiness', async () => {
+  load.mockResolvedValue('running');
+  health.mockResolvedValue({ apiReady: true, version: null });
+  jest.mocked(fetchAgentHealth).mockRejectedValue(new Error('forbidden'));
+  const hook = renderHook(() => useServerManagement(false, true, true));
+  await act(async () => {});
+  await act(async () => hook.result.current.refresh());
+  expect(fetchAgentHealth).toHaveBeenCalledTimes(1);
+  expect(hook.result.current).toMatchObject({ apiReady: true, version: null, error: null });
+  health.mockResolvedValue({ apiReady: true, version: 'v3' });
+  await act(async () => hook.result.current.refresh());
+  expect(hook.result.current.version).toBe('v3');
+});
+
+it('discards a late version after switching accounts', async () => {
+  load.mockResolvedValue('running');
+  health.mockResolvedValueOnce({ apiReady: true, version: null });
+  const lookup = deferred<Awaited<ReturnType<typeof fetchAgentHealth>>>();
+  jest.mocked(fetchAgentHealth).mockReturnValueOnce(lookup.promise);
+  const hook = renderHook(() => useServerManagement(false, true, true));
+  await act(async () => {});
+  jest.mocked(useAuth).mockReturnValue({ userId: 'other', isAuthReady: true } as never);
+  await act(async () => hook.rerender(undefined));
+  expect(jest.mocked(fetchAgentHealth).mock.calls[0][1]?.aborted).toBe(true);
+  await act(async () => lookup.resolve({ version: 'old', resources: null }));
+  expect(hook.result.current.version).toBe('v1.4.2');
+  expect(fetchAgentHealth).toHaveBeenCalledTimes(1);
+});

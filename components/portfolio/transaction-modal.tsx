@@ -1,12 +1,13 @@
+import { DragSheet } from '@/components/ui/drag-sheet';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { showSuccess } from '@/services/feedback/feedback-service';
 /** Original trade layout, using the simplified portfolio model. */
 
 import React, { useState, useRef } from 'react';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   TextInput,
   TouchableOpacity,
   Modal,
@@ -25,7 +26,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { Colors, Radius, touchSize } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { formatCurrency } from '@/utils/financial-formatters';
 import { parseFinancialNumber, calculateTradeTotal } from '@/utils/financial-parser';
@@ -176,7 +177,7 @@ export function TransactionModal({
           <View style={styles.modalBackdropDismiss} />
         </TouchableWithoutFeedback>
 
-        <View
+        <DragSheet onDismiss={onClose} confirm locked={isSubmitting}
           style={[
             styles.modalContentCard,
             { backgroundColor: theme.surface, borderColor: theme.border },
@@ -191,7 +192,7 @@ export function TransactionModal({
               </Text>
             </View>
             <TouchableOpacity
-              style={[styles.modalCloseBtn, { backgroundColor: theme.surfaceHighlight }]}
+              accessibilityRole="button" accessibilityLabel="Kapat" style={[styles.modalCloseBtn, { backgroundColor: theme.surfaceHighlight }]}
               onPress={onClose}
               activeOpacity={0.7}
             >
@@ -202,6 +203,7 @@ export function TransactionModal({
           <ScrollView
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             contentContainerStyle={[styles.modalScrollableInner, { minHeight: 480 }]}
           >
             {isFxRateStale && <Text style={{ color: theme.warning, fontSize: 12 }}>USD/TRY kuru güncel olmayabilir; işlem son mevcut kurla kaydedilir.</Text>}
@@ -576,7 +578,7 @@ export function TransactionModal({
               )}
             </Animated.View>
           </ScrollView>
-        </View>
+        </DragSheet>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -592,8 +594,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalContentCard: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: Radius.sheet,
+    borderTopRightRadius: Radius.sheet,
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
@@ -629,8 +631,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   modalCloseBtn: {
-    width: 32,
-    height: 32,
+    width: touchSize,
+    height: touchSize,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -695,7 +697,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   retryBtnText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   catalogCardsScroll: {
@@ -761,6 +763,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   textInput: {
+    minHeight: touchSize, fontVariant: ['tabular-nums'],
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 14,
@@ -784,7 +787,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   percentageBtnText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
   },
   txTotalPreview: {
@@ -823,7 +826,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   positionWarningText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
     flex: 1,
   },

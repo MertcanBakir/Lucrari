@@ -9,16 +9,16 @@ import { LoadingSkeleton } from '@/components/feedback/loading-skeleton';
  */
 
 import React, { useState, useMemo } from 'react';
+import { Text } from '@/components/ui/app-text';
+import { TouchFeedback as TouchableOpacity } from '@/components/ui/touch-feedback';
 import {
   StyleSheet,
   View,
-  Text,
-  TouchableOpacity,
-  Platform,
+
 } from 'react-native';
 import { haptics as Haptics } from '@/services/feedback/haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
+import { CardDepth, Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { EventDetailModal } from './event-detail-modal';
 import type { CalendarEventViewModel, CalendarFilter } from '@/utils/calendar-event-filter';
@@ -82,13 +82,7 @@ export function DayEventsList({
   const showDate = measured && dateWidth + badgesWidth <= rowWidth;
 
   const handleCardPress = async (item: CalendarEventViewModel) => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('open');
     setSelectedEventForDetail(item);
   };
 
@@ -106,7 +100,7 @@ export function DayEventsList({
     : !hasWatchlistItems && activeFilter === 'watchlist';
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+    <View style={[styles.container, { backgroundColor: theme.surface, borderColor: theme.border }, CardDepth[isDark ? 'dark' : 'light'].standard]}>
       {/* Header Row */}
       <View
         testID="day-events-header"
@@ -279,7 +273,7 @@ export function DayEventsList({
               : theme.borderSubtle;
 
             return (
-              <TouchableOpacity
+              <TouchableOpacity card
                 key={item.id}
                 style={[
                   styles.eventCard,
@@ -293,7 +287,33 @@ export function DayEventsList({
                 accessibilityRole="button"
                 accessibilityLabel={`${item.title} detaylarını aç`}
               >
-                {/* Event Top Meta Row */}
+                {!isEarnings && <View style={styles.timeTag}>
+                  <IconSymbol size={12} name="clock" color={theme.textMuted} />
+                  <Text style={[styles.timeTagText, { color: theme.textSecondary }]}>
+                    {item.timeLabel}
+                  </Text>
+                </View>}
+                {/* Event Main Content */}
+                <View style={styles.eventMainRow}>
+                  <View style={styles.eventTitleWrapper}>
+                    <Text style={[styles.eventTitle, { color: theme.text }]}>
+                      {item.title}
+                    </Text>
+                    <Text
+                      style={[styles.eventSubtitle, { color: theme.textSecondary }]}
+                      numberOfLines={2}
+                    >
+                      {item.subtitle}
+                    </Text>
+                  </View>
+
+                  <View style={[styles.marketPillTag, { backgroundColor: theme.surfaceHighlight }]}>
+                    <Text style={[styles.marketPillText, { color: theme.tint }]}>
+                      {item.marketOrCountry}
+                    </Text>
+                  </View>
+                </View>
+                {/* Event categories */}
                 <View style={styles.eventMetaRow}>
                   <View style={styles.metaLeftGroup}>
                     <View style={[styles.typeBadge, { backgroundColor: badgeBg, borderColor: badgeBorder }]}>
@@ -330,33 +350,6 @@ export function DayEventsList({
                     )}
                   </View>
 
-                  {!isEarnings && <View style={styles.timeTag}>
-                    <IconSymbol size={12} name="calendar" color={theme.textMuted} />
-                    <Text style={[styles.timeTagText, { color: theme.textSecondary }]}>
-                      {item.timeLabel}
-                    </Text>
-                  </View>}
-                </View>
-
-                {/* Event Main Content */}
-                <View style={styles.eventMainRow}>
-                  <View style={styles.eventTitleWrapper}>
-                    <Text style={[styles.eventTitle, { color: theme.text }]}>
-                      {item.title}
-                    </Text>
-                    <Text
-                      style={[styles.eventSubtitle, { color: theme.textSecondary }]}
-                      numberOfLines={2}
-                    >
-                      {item.subtitle}
-                    </Text>
-                  </View>
-
-                  <View style={[styles.marketPillTag, { backgroundColor: theme.surfaceHighlight }]}>
-                    <Text style={[styles.marketPillText, { color: theme.tint }]}>
-                      {item.marketOrCountry}
-                    </Text>
-                  </View>
                 </View>
               </TouchableOpacity>
             );
@@ -478,6 +471,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   metaLeftGroup: {
+    flex: 1, flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -502,7 +496,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   secondaryBadgeText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
   },
   timeTag: {
@@ -511,8 +505,9 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   timeTagText: {
-    fontSize: 11,
-    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
+    fontSize: 13,
+    fontWeight: '600',
   },
   eventMainRow: {
     flexDirection: 'row',
@@ -530,8 +525,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   eventSubtitle: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 19,
   },
   marketPillTag: {
     paddingHorizontal: 8,

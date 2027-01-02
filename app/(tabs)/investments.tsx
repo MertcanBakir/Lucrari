@@ -1,13 +1,14 @@
+import { usePullRefresh } from '@/components/feedback/pull-refresh';
 /** Investment tracking with moving average cost and optional manual cash. */
 
 import React, { useState, useMemo, useCallback } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Text } from '@/components/ui/app-text';
 import {
   StyleSheet,
   View,
-  Text,
   FlatList,
   RefreshControl,
-  Platform,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { haptics as Haptics } from '@/services/feedback/haptics';
@@ -36,6 +37,7 @@ export default function InvestmentsScreen() {
 }
 
 function InvestmentsSessionScreen() {
+  const insets = useSafeAreaInsets();
   const { isOffline } = useNetworkStatus();
   const router = useRouter();
   const { colorScheme } = useAppTheme();
@@ -98,36 +100,18 @@ function InvestmentsSessionScreen() {
 
   // Actions
   const handleToggleCurrency = useCallback(async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('toggle');
     setCurrencyMode((prev) => (prev === 'TRY' ? 'USD' : 'TRY'));
   }, []);
 
   const handleTogglePnlMode = useCallback(async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        await Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('action');
     setPnlMode((prev) => (prev === 'DAILY' ? 'TOTAL' : 'DAILY'));
   }, []);
 
   const handleOpenTransactionModal = useCallback((type: TxModeType) => {
     if (isOffline) return;
-    if (Platform.OS !== 'web') {
-      try {
-        Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('open');
     setTxModalInitialType(type);
     setIsTxModalVisible(true);
   }, [isOffline]);
@@ -139,13 +123,7 @@ function InvestmentsSessionScreen() {
   const handleOpenPositionTrade = useCallback(
     (action: 'BUY' | 'SELL') => {
       if (isOffline) return;
-      if (Platform.OS !== 'web') {
-        try {
-          Haptics.selectionAsync();
-        } catch {
-          // Fallback
-        }
-      }
+      void Haptics.play('open');
       setTradePosition(selectedPosition);
       setSelectedPosition(null);
       setTradeAction(action);
@@ -154,13 +132,7 @@ function InvestmentsSessionScreen() {
   );
 
   const handleOpenChart = useCallback(() => {
-    if (Platform.OS !== 'web') {
-      try {
-        Haptics.selectionAsync();
-      } catch {
-        // Fallback
-      }
-    }
+    void Haptics.play('open');
     router.push({ pathname: '/portfolio-chart', params: { currency: currencyMode, market: activeMarket } });
   }, [router, currencyMode, activeMarket]);
 
@@ -212,7 +184,7 @@ function InvestmentsSessionScreen() {
       onTogglePnlMode={handleTogglePnlMode}
       onAddTransaction={() => handleOpenTransactionModal('BUY')}
       onOpenChart={handleOpenChart}
-      onEditCash={() => { if (!isOffline) setIsCashModalVisible(true); }}
+      onEditCash={() => { if (!isOffline) { void Haptics.play('open'); setIsCashModalVisible(true); } }}
       onSelectMarket={setActiveMarket}
     />
   ), [
@@ -253,8 +225,10 @@ function InvestmentsSessionScreen() {
     );
   }, [isInitialLoading, isInitialError, isReady]);
 
+  const manual = usePullRefresh(isRefreshing, refreshPortfolio, !!error || isStale, theme.tint);
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
+      {manual.indicator}
       {isOffline && <Text style={{ color: theme.text, padding: 12 }}>Çevrimdışı: Alış, satış ve nakit güncelleme için internet bağlantısı gerekli.{lastFetchedTimestamp > 0 ? ` Son güncelleme: ${formatDateTime(new Date(lastFetchedTimestamp))}` : ' Kayıtlı portföy verisi yok.'}</Text>}
       <FlatList
         data={!isInitialLoading && !isInitialError ? filteredPositions : []}
@@ -271,13 +245,13 @@ function InvestmentsSessionScreen() {
         ListHeaderComponent={renderListHeader}
         ListEmptyComponent={renderListEmpty}
         ListFooterComponent={renderListFooter}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 16 }]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
-            onRefresh={refreshPortfolio}
-            tintColor={theme.tint}
+            onRefresh={manual.pull}
+            tintColor={theme.tint} colors={[theme.tint]}
           />
         }
       />
@@ -331,7 +305,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 18,
-    paddingTop: Platform.OS === 'ios' ? 56 : 36,
     paddingBottom: 100,
   },
   emptyPositionsCard: {

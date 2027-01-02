@@ -4,7 +4,7 @@ import { haptics } from '@/services/feedback/haptics';
 import { showSuccess, dismissFeedback, getFeedbackSnapshot, subscribeFeedback } from '@/services/feedback/feedback-service';
 jest.mock('expo-haptics', () => ({
   selectionAsync: jest.fn(), impactAsync: jest.fn(), notificationAsync: jest.fn(),
-  ImpactFeedbackStyle: { Light: 'Light', Medium: 'Medium', Heavy: 'Heavy' },
+  ImpactFeedbackStyle: { Light: 'Light', Medium: 'Medium', Heavy: 'Heavy', Rigid: 'Rigid' },
   NotificationFeedbackType: { Success: 'Success', Error: 'Error', Warning: 'Warning' },
 }));
 beforeEach(() => {
@@ -43,4 +43,16 @@ it('replaces success messages, notifies subscribers and ignores an old dismissal
   expect(listener).toHaveBeenCalledTimes(3);
   expect(ExpoHaptics.notificationAsync).toHaveBeenCalledWith(ExpoHaptics.NotificationFeedbackType.Success);
   unsubscribe(); showSuccess('Tamamlandı.'); expect(listener).toHaveBeenCalledTimes(3);
+});
+
+it('maps UI actions to native impact styles and separates outcomes', async () => {
+  for (const event of ['selection', 'close', 'open', 'navigation', 'action', 'toggle', 'snap', 'confirm', 'critical'] as const) {
+    await haptics.play(event);
+  }
+  expect(jest.mocked(ExpoHaptics.impactAsync).mock.calls.map(([style]) => style)).toEqual([
+    'Light', 'Light', 'Medium', 'Medium', 'Medium', 'Rigid', 'Rigid', 'Rigid', 'Heavy',
+  ]);
+  await haptics.outcome(true);
+  await haptics.outcome(false);
+  expect(jest.mocked(ExpoHaptics.notificationAsync).mock.calls).toEqual([['Success'], ['Error']]);
 });
